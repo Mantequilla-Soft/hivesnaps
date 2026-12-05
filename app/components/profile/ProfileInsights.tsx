@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, Pressable, Linking, StyleSheet } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
 import { useProfileInsights } from '../../../hooks/useProfileInsights';
+import { scoreBandColors } from '../../../constants/Colors';
 import {
   curationLevel,
   formatFirstSeen,
@@ -19,15 +20,16 @@ interface Colors {
   button: string;
 }
 
-// Chip fill + a text color that clears WCAG AA on it (as on snapie.io).
-const LEVEL_STYLE: Record<CurationLevel, { bg: string; fg: string; label: string }> = {
-  excellent: { bg: '#805AD5', fg: '#FFFFFF', label: 'Excellent' },
-  good: { bg: '#38A169', fg: '#171923', label: 'Good' },
-  fair: { bg: '#D69E2E', fg: '#171923', label: 'Fair' },
-  poor: { bg: '#C53030', fg: '#FFFFFF', label: 'Poor' },
+const LEVEL_LABEL: Record<CurationLevel, string> = {
+  excellent: 'Excellent',
+  good: 'Good',
+  fair: 'Fair',
+  poor: 'Poor',
 };
 
-const barColor = (v: number): string => (v >= 0.66 ? '#38A169' : v >= 0.41 ? '#D69E2E' : '#C53030');
+// Sub-score bars use the same bands' fills: 66%+ good, 41%+ fair, else poor.
+const barColor = (v: number): string =>
+  (v >= 0.66 ? scoreBandColors.good : v >= 0.41 ? scoreBandColors.fair : scoreBandColors.poor).fill;
 
 /**
  * snapie.io's profile insights: the account's content profile (topics,
@@ -88,7 +90,8 @@ const CurationCard: React.FC<{ username: string; curation: CurationScore; colors
   colors,
 }) => {
   const [open, setOpen] = useState(false);
-  const level = LEVEL_STYLE[curationLevel(curation.score)];
+  const band = curationLevel(curation.score);
+  const level = { bg: scoreBandColors[band].fill, fg: scoreBandColors[band].text, label: LEVEL_LABEL[band] };
 
   return (
     <View style={[styles.card, styles.curationCard, { backgroundColor: colors.bubble, borderColor: colors.border }]}>

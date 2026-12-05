@@ -45,50 +45,52 @@ async function fetchJson(url: string): Promise<unknown> {
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const unit = (v: unknown): number => Math.min(1, Math.max(0, num(v) ?? 0));
+const obj = (v: unknown): Record<string, unknown> | null =>
+  v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 /** Parses the curation API's answer. Null when there's nothing to score:
  *  an account with no votes in the window still gets a token score of 1,
  *  which would wrongly read as "Poor". */
 export function parseCurationScore(raw: unknown): CurationScore | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const r = raw as Record<string, any>;
+  const r = obj(raw);
+  if (!r) return null;
+  const metrics = obj(r.metrics);
+  const subScores = obj(r.subScores);
   const score = num(r.score);
-  const voteCount = num(r.metrics?.voteCount) ?? 0;
+  const voteCount = num(metrics?.voteCount) ?? 0;
   if (score === null || voteCount <= 0) return null;
   return {
     score: Math.round(Math.min(100, Math.max(0, score))),
     subScores: {
-      breadth: unit(r.subScores?.breadth),
-      distribution: unit(r.subScores?.distribution),
-      antiSelf: unit(r.subScores?.antiSelf),
+      breadth: unit(subScores?.breadth),
+      distribution: unit(subScores?.distribution),
+      antiSelf: unit(subScores?.antiSelf),
     },
     voteCount,
-    uniqueAuthors: num(r.metrics?.uniqueAuthors) ?? 0,
-    giniCoefficient: unit(r.metrics?.giniCoefficient),
+    uniqueAuthors: num(metrics?.uniqueAuthors) ?? 0,
+    giniCoefficient: unit(metrics?.giniCoefficient),
   };
 }
 
 /** Parses combflow's `{ summary }` answer; null when it has nothing on the account. */
 export function parseContentProfile(raw: unknown): ContentProfile | null {
-  const s = (raw as { summary?: Record<string, any> } | null)?.summary;
-  if (!s || typeof s !== 'object') return null;
+  const s = obj(obj(raw)?.summary);
+  if (!s) return null;
   const names = (list: unknown, key: string): string[] =>
-    Array.isArray(list)
-      ? list.map(x => (x && typeof x[key] === 'string' ? x[key] : null)).filter((x): x is string => !!x)
-      : [];
+    Array.isArray(list) ? list.map(x => str(obj(x)?.[key])).filter((x): x is string => !!x) : [];
   const totalPosts = num(s.total_posts) ?? 0;
   const topics = names(s.top_categories, 'name');
   if (totalPosts <= 0 && topics.length === 0) return null;
-  const community = s.top_community;
+  const community = obj(s.top_community);
+  const communityId = str(community?.id);
+  const communityName = str(community?.name);
   return {
     totalPosts,
     topics,
     languages: names(s.top_languages, 'code'),
-    topCommunity:
-      community && typeof community.id === 'string' && typeof community.name === 'string'
-        ? { id: community.id, name: community.name }
-        : null,
-    firstSeen: typeof s.first_seen === 'string' ? s.first_seen : null,
+    topCommunity: communityId && communityName ? { id: communityId, name: communityName } : null,
+    firstSeen: str(s.first_seen),
   };
 }
 
