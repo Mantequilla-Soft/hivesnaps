@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useMemo, useRef } from 'react';
 import {
     View,
     Text,
@@ -22,6 +22,8 @@ import { useAuth } from '../../store/context';
 import { useEditProfile, type ProfileImageKind } from '../../hooks/useEditProfile';
 import { markProfileSaved } from '../../services/ProfileService';
 import { PROFILE_LIMITS, type ProfileFields } from '../../utils/profileMetadata';
+import { palette } from '../../constants/Colors';
+import { createEditProfileScreenStyles } from '../../styles/EditProfileScreenStyles';
 
 /**
  * Edit your Hive profile: display name, about, location, website, avatar and
@@ -29,6 +31,7 @@ import { PROFILE_LIMITS, type ProfileFields } from '../../utils/profileMetadata'
  */
 const EditProfileScreen = (): React.JSX.Element => {
     const theme = useTheme();
+    const styles = useMemo(() => createEditProfileScreenStyles(theme.isDark), [theme.isDark]);
     const router = useRouter();
     const { currentUsername } = useAuth();
     const profile = useEditProfile(currentUsername);
@@ -102,17 +105,13 @@ const EditProfileScreen = (): React.JSX.Element => {
     ): React.JSX.Element => (
         <View style={styles.field}>
             <View style={styles.labelRow}>
-                <Text style={[styles.label, { color: theme.text }]}>{label}</Text>
-                <Text style={[styles.counter, { color: theme.textSecondary }]}>
+                <Text style={styles.label}>{label}</Text>
+                <Text style={styles.counter}>
                     {fields[key].length}/{options.max}
                 </Text>
             </View>
             <TextInput
-                style={[
-                    styles.input,
-                    options.multiline && styles.multiline,
-                    { color: theme.text, borderColor: theme.inputBorder, backgroundColor: theme.background },
-                ]}
+                style={[styles.input, options.multiline && styles.multiline]}
                 value={fields[key]}
                 onChangeText={(v) => profile.setField(key, v)}
                 placeholder={options.placeholder}
@@ -130,9 +129,9 @@ const EditProfileScreen = (): React.JSX.Element => {
     );
 
     return (
-        <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
+        <SafeAreaView style={styles.container}>
             <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-                <View style={[styles.header, { borderBottomColor: theme.border }]}>
+                <View style={styles.header}>
                     <TouchableOpacity
                         onPress={cancel}
                         disabled={saving}
@@ -140,23 +139,20 @@ const EditProfileScreen = (): React.JSX.Element => {
                         accessibilityRole="button"
                         accessibilityState={{ disabled: saving }}
                     >
-                        <Text style={[styles.headerButtonText, { color: theme.text }]}>Cancel</Text>
+                        <Text style={styles.headerButtonText}>Cancel</Text>
                     </TouchableOpacity>
-                    <Text style={[styles.title, { color: theme.text }]}>Edit Profile</Text>
+                    <Text style={styles.title}>Edit Profile</Text>
                     <TouchableOpacity
                         onPress={save}
                         disabled={!dirty || !!error || busy || profile.loading}
-                        style={[
-                            styles.saveButton,
-                            { backgroundColor: !dirty || error || busy || profile.loading ? theme.buttonInactive : theme.button },
-                        ]}
+                        style={[styles.saveButton, (!dirty || error || busy || profile.loading) && styles.saveButtonInactive]}
                         accessibilityRole="button"
                         accessibilityLabel="Save profile"
                     >
                         {saving ? (
                             <ActivityIndicator size="small" color={theme.buttonText} />
                         ) : (
-                            <Text style={[styles.saveText, { color: theme.buttonText }]}>Save</Text>
+                            <Text style={styles.saveText}>Save</Text>
                         )}
                     </TouchableOpacity>
                 </View>
@@ -165,8 +161,8 @@ const EditProfileScreen = (): React.JSX.Element => {
                     <ActivityIndicator style={styles.status} color={theme.icon} />
                 ) : profile.loadError ? (
                     <TouchableOpacity onPress={profile.reload} style={styles.status} accessibilityRole="button">
-                        <Text style={[styles.message, { color: theme.textSecondary }]}>
-                            {profile.loadError} <Text style={{ color: theme.button, fontWeight: '600' }}>Retry</Text>
+                        <Text style={styles.message}>
+                            {profile.loadError} <Text style={styles.retryText}>Retry</Text>
                         </Text>
                     </TouchableOpacity>
                 ) : (
@@ -175,7 +171,7 @@ const EditProfileScreen = (): React.JSX.Element => {
                         <TouchableOpacity
                             onPress={() => changeImage('cover_image')}
                             disabled={busy}
-                            style={[styles.cover, { backgroundColor: theme.bubble }]}
+                            style={styles.cover}
                             accessibilityRole="button"
                             accessibilityLabel="Change cover image"
                         >
@@ -184,10 +180,10 @@ const EditProfileScreen = (): React.JSX.Element => {
                             ) : null}
                             <View style={styles.imageBadge}>
                                 {uploading === 'cover_image' ? (
-                                    <ActivityIndicator size="small" color="#fff" />
+                                    <ActivityIndicator size="small" color={palette.white} />
                                 ) : (
                                     <>
-                                        <FontAwesome name="camera" size={13} color="#fff" />
+                                        <FontAwesome name="camera" size={13} color={palette.white} />
                                         <Text style={styles.imageBadgeText}>Cover</Text>
                                     </>
                                 )}
@@ -197,7 +193,7 @@ const EditProfileScreen = (): React.JSX.Element => {
                         <TouchableOpacity
                             onPress={() => changeImage('profile_image')}
                             disabled={busy}
-                            style={[styles.avatarWrap, { borderColor: theme.background, backgroundColor: theme.bubble }]}
+                            style={styles.avatarWrap}
                             accessibilityRole="button"
                             accessibilityLabel="Change profile photo"
                         >
@@ -206,7 +202,7 @@ const EditProfileScreen = (): React.JSX.Element => {
                             ) : (
                                 <FontAwesome name="user" size={40} color={theme.icon} />
                             )}
-                            <View style={[styles.avatarBadge, { backgroundColor: theme.button }]}>
+                            <View style={styles.avatarBadge}>
                                 {uploading === 'profile_image' ? (
                                     <ActivityIndicator size="small" color={theme.buttonText} />
                                 ) : (
@@ -225,8 +221,8 @@ const EditProfileScreen = (): React.JSX.Element => {
                             autoCapitalize: 'none',
                         })}
 
-                        {error ? <Text style={[styles.message, { color: theme.error }]}>{error}</Text> : null}
-                        <Text style={[styles.hint, { color: theme.textSecondary }]}>
+                        {error ? <Text style={[styles.message, styles.messageError]}>{error}</Text> : null}
+                        <Text style={styles.hint}>
                             Your profile is stored on Hive, so it shows in every Hive app. Saving uses your posting key.
                         </Text>
                     </ScrollView>
@@ -240,67 +236,3 @@ export default EditProfileScreen;
 
 export const options = { headerShown: false };
 
-const AVATAR = 96;
-
-const styles = StyleSheet.create({
-    container: { flex: 1 },
-    flex: { flex: 1 },
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingHorizontal: 16,
-        paddingVertical: 10,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-    },
-    headerButton: { paddingVertical: 6, minWidth: 64 },
-    headerButtonText: { fontSize: 16 },
-    title: { fontSize: 17, fontWeight: '700' },
-    disabled: { opacity: 0.4 },
-    saveButton: { minWidth: 64, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 18, alignItems: 'center' },
-    saveText: { fontSize: 15, fontWeight: '700' },
-    status: { marginTop: 40, alignItems: 'center', paddingHorizontal: 24 },
-    message: { fontSize: 14, textAlign: 'center', marginVertical: 8 },
-    content: { padding: 16, paddingBottom: 40 },
-    cover: { height: 120, borderRadius: 12, overflow: 'hidden', justifyContent: 'flex-end', alignItems: 'flex-end', padding: 8 },
-    imageBadge: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        backgroundColor: 'rgba(0,0,0,0.55)',
-        borderRadius: 14,
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        minHeight: 26,
-    },
-    imageBadgeText: { color: '#fff', fontSize: 12, fontWeight: '600' },
-    avatarWrap: {
-        width: AVATAR,
-        height: AVATAR,
-        borderRadius: AVATAR / 2,
-        borderWidth: 4,
-        marginTop: -AVATAR / 2,
-        marginLeft: 16,
-        marginBottom: 12,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    avatar: { width: AVATAR - 8, height: AVATAR - 8, borderRadius: (AVATAR - 8) / 2 },
-    avatarBadge: {
-        position: 'absolute',
-        right: 0,
-        bottom: 0,
-        width: 28,
-        height: 28,
-        borderRadius: 14,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    field: { marginBottom: 14 },
-    labelRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
-    label: { fontSize: 14, fontWeight: '600' },
-    counter: { fontSize: 12 },
-    input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
-    multiline: { minHeight: 90 },
-    hint: { fontSize: 12, marginTop: 4 },
-});

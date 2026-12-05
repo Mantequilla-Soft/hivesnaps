@@ -20,6 +20,7 @@ import {
 } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
 import { WALLET_TERMS, type WalletTerm } from '../../../utils/walletTerms';
+import { palette } from '../../../constants/Colors';
 import { amountError, formatMax } from '../../../utils/wallet';
 
 export interface WalletColors {
@@ -37,7 +38,6 @@ export interface WalletColors {
     error?: string;
 }
 
-const FALLBACK_ERROR = '#E74C3C';
 
 /** Small (i) button that explains a wallet term. */
 export const TermInfo: React.FC<{ term: WalletTerm; color: string; size?: number }> = ({ term, color, size = 14 }) => {
@@ -111,7 +111,7 @@ export const WalletModalShell: React.FC<WalletModalShellProps> = ({
                             {children}
 
                             {error ? (
-                                <Text style={[styles.errorText, { color: colors.error ?? FALLBACK_ERROR }]}>{error}</Text>
+                                <Text style={[styles.errorText, { color: colors.error ?? palette.error }]}>{error}</Text>
                             ) : null}
 
                             <View style={styles.buttons}>
@@ -253,7 +253,7 @@ export const AmountField: React.FC<AmountFieldProps> = ({
                     editable={editable}
                 />
                 {hint ? <Text style={[styles.hintText, { color: colors.textSecondary }]}>{hint}</Text> : null}
-                {message ? <Text style={[styles.errorText, { color: colors.error ?? FALLBACK_ERROR }]}>{message}</Text> : null}
+                {message ? <Text style={[styles.errorText, { color: colors.error ?? palette.error }]}>{message}</Text> : null}
             </View>
         </>
     );

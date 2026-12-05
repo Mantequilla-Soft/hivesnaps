@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { palette } from '../../constants/Colors';
 import { Ionicons } from '@expo/vector-icons';
 
 interface Props {
@@ -21,7 +22,7 @@ export default function SnapCastBar({ live, onToggle, sound, onToggleSound, colo
         accessibilityState={{ selected: live }}
         accessibilityLabel={live ? 'Stop live mode' : 'Go live'}
       >
-        <Text style={{ color: live ? '#fff' : colors.text, fontWeight: '600' }}>{live ? '● Live' : 'Go live'}</Text>
+        <Text style={{ color: live ? palette.white : colors.text, fontWeight: '600' }}>{live ? '● Live' : 'Go live'}</Text>
       </TouchableOpacity>
       {live && (
         <TouchableOpacity
@@ -39,5 +40,5 @@ export default function SnapCastBar({ live, onToggle, sound, onToggleSound, colo
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 8 },
   live: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 6 },
-  liveOn: { backgroundColor: '#E74C3C', borderColor: '#E74C3C' },
+  liveOn: { backgroundColor: palette.error, borderColor: palette.error },
 });

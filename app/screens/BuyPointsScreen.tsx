@@ -9,7 +9,6 @@ import {
     Alert,
     KeyboardAvoidingView,
     Platform,
-    StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FontAwesome } from '@expo/vector-icons';
@@ -35,6 +34,7 @@ import {
     PURCHASE_MEMO,
     hbdToPoints,
 } from '../../utils/pointsConfig';
+import { createBuyPointsScreenStyles } from '../../styles/BuyPointsScreenStyles';
 
 type Stage = 'idle' | 'broadcasting' | 'verifying';
 
@@ -60,6 +60,7 @@ function describeResult(result: PurchaseResult): { title: string; message: strin
 
 const BuyPointsScreen = (): React.JSX.Element => {
     const theme = useTheme();
+    const styles = useMemo(() => createBuyPointsScreenStyles(theme.isDark), [theme.isDark]);
     const router = useRouter();
     const { currentUsername } = useAuth();
     const { summary } = usePointsSummary(currentUsername);
@@ -228,44 +229,44 @@ const BuyPointsScreen = (): React.JSX.Element => {
     };
 
     return (
-        <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
-            <View style={[styles.header, { borderBottomColor: theme.border }]}>
+        <SafeAreaView style={styles.container} edges={['top']}>
+            <View style={styles.header}>
                 <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back">
                     <FontAwesome name="chevron-left" size={18} color={theme.text} />
                 </Pressable>
-                <Text style={[styles.headerTitle, { color: theme.text }]}>Buy Points</Text>
-                <View style={{ width: 18 }} />
+                <Text style={styles.headerTitle}>Buy Points</Text>
+                <View style={styles.headerSpacer} />
             </View>
 
-            <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
                 <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-                    <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
+                    <Text style={styles.subtitle}>
                         {POINTS_PER_HBD} points per HBD. Paid via a normal Hive transfer to @{POINTS_RECEIVING_ACCOUNT}.
                     </Text>
-                    <Text style={[styles.balanceText, { color: theme.textSecondary }]}>
+                    <Text style={styles.balanceText}>
                         Current balance: {summary ? summary.balance.toLocaleString() : '—'} points
                     </Text>
 
                     {pendingTxids.length > 0 && (
-                        <View style={[styles.noticeBox, { backgroundColor: theme.infoBoxBackground }]}>
+                        <View style={styles.noticeBox}>
                             <FontAwesome name="exclamation-triangle" size={14} color={theme.icon} />
-                            <View style={{ flex: 1 }}>
-                                <Text style={[styles.noticeText, { color: theme.text }]}>
+                            <View style={styles.flex}>
+                                <Text style={styles.noticeText}>
                                     {isResuming
                                         ? 'Confirming your transfer…'
                                         : `We couldn't confirm ${pendingTxids.length > 1 ? `${pendingTxids.length} recent transfers` : 'a recent transfer'} yet. Reopen this screen later, or retry now below. If HBD left your wallet and this doesn't clear, contact support with ${pendingTxids.length > 1 ? 'these transaction IDs' : 'this transaction ID'}: ${pendingTxids.join(', ')}.`}
                                 </Text>
                                 {!isResuming && (
                                     <Pressable onPress={handleRetryVerification} disabled={isBusy} accessibilityRole="button" accessibilityLabel="Retry verification">
-                                        <Text style={[styles.retryText, { color: theme.button }]}>Retry verification</Text>
+                                        <Text style={styles.retryText}>Retry verification</Text>
                                     </Pressable>
                                 )}
                             </View>
                         </View>
                     )}
 
-                    <View style={[styles.card, { backgroundColor: theme.bubble, borderColor: theme.border }]}>
-                        <Text style={[styles.cardLabel, { color: theme.textSecondary }]}>AMOUNT (HBD)</Text>
+                    <View style={styles.card}>
+                        <Text style={styles.cardLabel}>AMOUNT (HBD)</Text>
                         <View style={styles.presetRow}>
                             {PURCHASE_PRESETS_HBD.map(hbd => {
                                 const active = selectedPreset === hbd && !customAmount;
@@ -274,13 +275,9 @@ const BuyPointsScreen = (): React.JSX.Element => {
                                         key={hbd}
                                         onPress={() => pickPreset(hbd)}
                                         disabled={isBusy}
-                                        style={[
-                                            styles.presetButton,
-                                            { borderColor: theme.border },
-                                            active && { backgroundColor: theme.button, borderColor: theme.button },
-                                        ]}
+                                        style={[styles.presetButton, active && styles.presetButtonActive]}
                                     >
-                                        <Text style={[styles.presetButtonText, { color: active ? theme.buttonText : theme.text }]}>
+                                        <Text style={[styles.presetButtonText, active && styles.presetButtonTextActive]}>
                                             {hbd} HBD
                                         </Text>
                                     </Pressable>
@@ -289,7 +286,7 @@ const BuyPointsScreen = (): React.JSX.Element => {
                         </View>
 
                         <TextInput
-                            style={[styles.input, { color: theme.text, borderColor: theme.inputBorder, backgroundColor: theme.background }]}
+                            style={styles.input}
                             placeholder={`Custom amount (${MIN_PURCHASE_HBD}–${MAX_PURCHASE_HBD} HBD)`}
                             placeholderTextColor={theme.textSecondary}
                             value={customAmount}
@@ -298,21 +295,21 @@ const BuyPointsScreen = (): React.JSX.Element => {
                             editable={!isBusy}
                         />
 
-                        <View style={[styles.previewRow, { backgroundColor: theme.infoBoxBackground }]}>
+                        <View style={styles.previewRow}>
                             <View style={styles.previewLabel}>
                                 <FontAwesome name="star" size={14} color={theme.icon} />
-                                <Text style={[styles.previewLabelText, { color: theme.text }]}>You&apos;ll receive</Text>
+                                <Text style={styles.previewLabelText}>You&apos;ll receive</Text>
                             </View>
-                            <Text style={[styles.previewValue, { color: theme.text }]}>
+                            <Text style={styles.previewValue}>
                                 {isValidAmount ? `${pointsPreview.toLocaleString()} points` : '—'}
                             </Text>
                         </View>
 
                         {hasStoredKey === false && (
                             <View style={styles.field}>
-                                <Text style={[styles.fieldLabel, { color: theme.text }]}>Active Key</Text>
+                                <Text style={styles.fieldLabel}>Active Key</Text>
                                 <TextInput
-                                    style={[styles.keyInput, { color: theme.text, borderColor: theme.inputBorder, backgroundColor: theme.background }]}
+                                    style={styles.keyInput}
                                     placeholder="5K..."
                                     placeholderTextColor={theme.textSecondary}
                                     value={activeKeyInput}
@@ -325,32 +322,32 @@ const BuyPointsScreen = (): React.JSX.Element => {
                             </View>
                         )}
                         {hasStoredKey === true && (
-                            <View style={[styles.biometricNotice, { backgroundColor: theme.infoBoxBackground }]}>
+                            <View style={styles.biometricNotice}>
                                 <FontAwesome name="lock" size={14} color={theme.icon} />
-                                <Text style={[styles.biometricText, { color: theme.textSecondary }]}>Secured by biometrics</Text>
+                                <Text style={styles.biometricText}>Secured by biometrics</Text>
                             </View>
                         )}
 
                         <Pressable
-                            style={[styles.buyButton, { backgroundColor: canSubmit ? theme.button : theme.buttonInactive }]}
+                            style={[styles.buyButton, canSubmit && styles.buyButtonEnabled]}
                             onPress={handleBuy}
                             disabled={!canSubmit}
                         >
                             {isBusy ? (
                                 <>
                                     <ActivityIndicator size="small" color={canSubmit ? theme.buttonText : theme.text} />
-                                    <Text style={[styles.buyButtonText, { color: canSubmit ? theme.buttonText : theme.text }]}>
+                                    <Text style={[styles.buyButtonText, canSubmit && styles.buyButtonTextEnabled]}>
                                         {stage === 'broadcasting' ? 'Waiting for approval…' : stage === 'verifying' ? 'Verifying…' : 'Confirming…'}
                                     </Text>
                                 </>
                             ) : (
-                                <Text style={[styles.buyButtonText, { color: canSubmit ? theme.buttonText : theme.text }]}>
+                                <Text style={[styles.buyButtonText, canSubmit && styles.buyButtonTextEnabled]}>
                                     Buy {isValidAmount ? pointsPreview.toLocaleString() : ''} Points
                                 </Text>
                             )}
                         </Pressable>
 
-                        <Text style={[styles.disclaimer, { color: theme.textSecondary }]}>
+                        <Text style={styles.disclaimer}>
                             Hive transfers can&apos;t be reversed — double-check the amount before confirming. Points are
                             non-refundable and can only be spent inside Snapie.
                         </Text>
@@ -363,47 +360,3 @@ const BuyPointsScreen = (): React.JSX.Element => {
 
 export default BuyPointsScreen;
 
-const styles = StyleSheet.create({
-    container: { flex: 1 },
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        borderBottomWidth: 1,
-    },
-    headerTitle: { fontSize: 16, fontWeight: '700' },
-    content: { padding: 16, paddingBottom: 32 },
-    subtitle: { fontSize: 13, marginBottom: 4 },
-    balanceText: { fontSize: 12, marginBottom: 16 },
-    noticeBox: { flexDirection: 'row', gap: 8, borderRadius: 10, padding: 12, marginBottom: 16 },
-    noticeText: { fontSize: 12, lineHeight: 17 },
-    retryText: { fontSize: 13, fontWeight: '700', marginTop: 8 },
-    card: { borderRadius: 16, borderWidth: 1, padding: 16 },
-    cardLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8, marginBottom: 10 },
-    presetRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
-    presetButton: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1 },
-    presetButtonText: { fontSize: 13, fontWeight: '600' },
-    input: { height: 44, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 15, marginBottom: 14 },
-    previewRow: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        borderRadius: 10,
-        paddingHorizontal: 14,
-        paddingVertical: 12,
-        marginBottom: 16,
-    },
-    previewLabel: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    previewLabelText: { fontSize: 14 },
-    previewValue: { fontSize: 17, fontWeight: '700' },
-    field: { marginBottom: 14 },
-    fieldLabel: { fontSize: 14, fontWeight: '600', marginBottom: 6 },
-    keyInput: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13, minHeight: 44 },
-    biometricNotice: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 8, marginBottom: 14 },
-    biometricText: { fontSize: 13 },
-    buyButton: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, borderRadius: 10, paddingVertical: 14 },
-    buyButtonText: { fontSize: 15, fontWeight: '700' },
-    disclaimer: { fontSize: 11, marginTop: 12, lineHeight: 16 },
-});

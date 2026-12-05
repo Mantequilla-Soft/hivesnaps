@@ -9,7 +9,6 @@ import {
   Linking,
   Alert,
   Pressable,
-  StyleSheet,
   Switch,
 } from 'react-native';
 import { FontAwesome, Ionicons } from '@expo/vector-icons';
@@ -513,18 +512,18 @@ const ProfileScreen = () => {
             )}
 
             {/* Snaps / Posts / Reblogs switch */}
-            <View style={[profileTabStyles.tabs, { borderColor: colors.border }]} accessibilityRole="tablist">
+            <View style={styles.contentTabs} accessibilityRole="tablist">
               {PROFILE_CONTENT_TABS.map(({ key: tab, label }) => {
                 const selected = contentTab === tab;
                 return (
                   <Pressable
                     key={tab}
                     onPress={() => selectContentTab(tab)}
-                    style={[profileTabStyles.tab, selected && { borderBottomColor: colors.button }]}
+                    style={[styles.contentTab, selected && styles.contentTabSelected]}
                     accessibilityRole="tab"
                     accessibilityState={{ selected }}
                   >
-                    <Text style={[profileTabStyles.tabText, { color: selected ? colors.text : colors.textSecondary }]}>
+                    <Text style={[styles.contentTabText, selected && styles.contentTabTextSelected]}>
                       {label}
                     </Text>
                   </Pressable>
@@ -532,7 +531,7 @@ const ProfileScreen = () => {
               })}
             </View>
 
-            <View style={contentTab === 'snaps' ? undefined : profileTabStyles.hidden}>
+            <View style={contentTab === 'snaps' ? undefined : styles.hidden}>
               <ProfileSnaps
                 snapsLoaded={snapsLoaded}
                 snapsLoading={snapsLoading}
@@ -556,12 +555,13 @@ const ProfileScreen = () => {
             {username
               ? (['posts', 'reblogs'] as const).map(kind =>
                   openedTabs.has(kind) ? (
-                    <View key={kind} style={contentTab === kind ? undefined : profileTabStyles.hidden}>
+                    <View key={kind} style={contentTab === kind ? undefined : styles.hidden}>
                       <ProfilePostList
                         username={username}
                         kind={kind}
                         currentUsername={currentUsername}
                         colors={colors}
+                        styles={styles}
                         onOpenPost={(author, permlink) =>
                           router.push({ pathname: '/screens/HivePostScreen', params: { author, permlink } })
                         }
@@ -596,27 +596,27 @@ const ProfileScreen = () => {
                 </View>
 
                 <TouchableOpacity
-                  style={profileTabStyles.whatsNewRow}
+                  style={styles.whatsNewRow}
                   onPress={() => router.push('/screens/ChangelogScreen')}
                   accessibilityRole="button"
                   accessibilityLabel={`What’s new${whatsNewUnseen ? ', new notes for this version' : ''}, version ${getAppVersion()}`}
                 >
                   <FontAwesome name='gift' size={16} color={colors.text} />
-                  <View style={profileTabStyles.whatsNewLabel}>
-                    <Text style={[profileTabStyles.whatsNewTitle, { color: colors.text }]}>What’s new</Text>
+                  <View style={styles.whatsNewLabel}>
+                    <Text style={styles.whatsNewTitle}>What’s new</Text>
                     {whatsNewUnseen && (
-                      <View style={[profileTabStyles.newBadge, { backgroundColor: colors.button }]}>
-                        <Text style={[profileTabStyles.newBadgeText, { color: colors.buttonText }]}>New</Text>
+                      <View style={styles.newBadge}>
+                        <Text style={styles.newBadgeText}>New</Text>
                       </View>
                     )}
                   </View>
-                  <Text style={[profileTabStyles.whatsNewVersion, { color: colors.textSecondary }]}>
+                  <Text style={styles.whatsNewVersion}>
                     Version {getAppVersion()}
                   </Text>
                   <FontAwesome name='chevron-right' size={12} color={colors.textSecondary} />
                 </TouchableOpacity>
-                <View style={profileTabStyles.whatsNewSetting}>
-                  <Text style={[profileTabStyles.whatsNewSettingText, { color: colors.textSecondary }]}>
+                <View style={styles.whatsNewSetting}>
+                  <Text style={styles.whatsNewSettingText}>
                     Show what’s new after updates
                   </Text>
                   <Switch
@@ -628,12 +628,12 @@ const ProfileScreen = () => {
                 </View>
 
                 <TouchableOpacity
-                  style={profileTabStyles.whatsNewRow}
+                  style={styles.whatsNewRow}
                   onPress={() => router.push('/screens/FeedbackScreen')}
                   accessibilityRole="button"
                 >
                   <FontAwesome name='comment-o' size={16} color={colors.text} />
-                  <Text style={[profileTabStyles.whatsNewText, { color: colors.text }]}>Send feedback</Text>
+                  <Text style={styles.whatsNewText}>Send feedback</Text>
                   <FontAwesome name='chevron-right' size={12} color={colors.textSecondary} />
                 </TouchableOpacity>
 
@@ -696,43 +696,3 @@ const PROFILE_CONTENT_TABS: readonly { key: ProfileContentTab; label: string }[]
   { key: 'reblogs', label: 'Reblogs' },
 ];
 
-const profileTabStyles = StyleSheet.create({
-  whatsNewRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 14,
-    marginBottom: 8,
-  },
-  whatsNewText: { flex: 1, fontSize: 15, fontWeight: '600' },
-  whatsNewLabel: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  whatsNewTitle: { fontSize: 15, fontWeight: '600' },
-  newBadge: { borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1 },
-  newBadgeText: { fontSize: 11, fontWeight: '700' },
-  whatsNewSetting: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: -8,
-    marginBottom: 8,
-    paddingLeft: 26,
-  },
-  whatsNewSettingText: { flex: 1, fontSize: 13 },
-  whatsNewVersion: { fontSize: 13 },
-  hidden: { display: 'none' },
-  tabs: {
-    flexDirection: 'row',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    marginHorizontal: 16,
-    marginTop: 8,
-    marginBottom: 12,
-  },
-  tab: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
-  },
-  tabText: { fontSize: 15, fontWeight: '600' },
-});

@@ -4,6 +4,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { hiveAccountExists, normalizeUsername } from '../../../utils/hiveUsername';
 import { useAvatar } from '../../../hooks/useAvatar';
 import { walletUiStyles, type WalletColors } from './walletUi';
+import { palette } from '../../../constants/Colors';
 
 export type UsernameLookupStatus = 'idle' | 'checking' | 'found' | 'not-found';
 
@@ -80,7 +81,7 @@ export const RecipientField: React.FC<RecipientFieldProps> = ({
     }, [value]);
 
     const { avatarUrl } = useAvatar(status === 'found' ? normalizeUsername(value) : null);
-    const errorColor = colors.error ?? '#E74C3C';
+    const errorColor = colors.error ?? palette.error;
 
     return (
         <View style={walletUiStyles.field}>

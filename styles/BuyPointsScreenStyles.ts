@@ -1,0 +1,103 @@
+import { StyleSheet } from 'react-native';
+import { getTheme } from '../constants/Colors';
+
+export const createBuyPointsScreenStyles = (isDark: boolean) => {
+  const theme = getTheme(isDark ? 'dark' : 'light');
+
+  const field = {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    color: theme.text,
+    borderColor: theme.inputBorder,
+    backgroundColor: theme.background,
+  } as const;
+
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: theme.background },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: theme.border,
+    },
+    headerTitle: { fontSize: 16, fontWeight: '700', color: theme.text },
+    headerSpacer: { width: 18 },
+    flex: { flex: 1 },
+    content: { padding: 16, paddingBottom: 32 },
+    subtitle: { fontSize: 13, marginBottom: 4, color: theme.textSecondary },
+    balanceText: { fontSize: 12, marginBottom: 16, color: theme.textSecondary },
+    noticeBox: {
+      flexDirection: 'row',
+      gap: 8,
+      borderRadius: 10,
+      padding: 12,
+      marginBottom: 16,
+      backgroundColor: theme.infoBoxBackground,
+    },
+    noticeText: { fontSize: 12, lineHeight: 17, color: theme.text },
+    retryText: { fontSize: 13, fontWeight: '700', marginTop: 8, color: theme.button },
+    card: {
+      borderRadius: 16,
+      borderWidth: 1,
+      padding: 16,
+      backgroundColor: theme.bubble,
+      borderColor: theme.border,
+    },
+    cardLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8, marginBottom: 10, color: theme.textSecondary },
+    presetRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
+    presetButton: {
+      paddingVertical: 8,
+      paddingHorizontal: 14,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: theme.border,
+    },
+    presetButtonActive: { backgroundColor: theme.button, borderColor: theme.button },
+    presetButtonText: { fontSize: 13, fontWeight: '600', color: theme.text },
+    presetButtonTextActive: { color: theme.buttonText },
+    input: { ...field, height: 44, fontSize: 15, marginBottom: 14 },
+    previewRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      borderRadius: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      marginBottom: 16,
+      backgroundColor: theme.infoBoxBackground,
+    },
+    previewLabel: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    previewLabelText: { fontSize: 14, color: theme.text },
+    previewValue: { fontSize: 17, fontWeight: '700', color: theme.text },
+    field: { marginBottom: 14 },
+    fieldLabel: { fontSize: 14, fontWeight: '600', marginBottom: 6, color: theme.text },
+    keyInput: { ...field, paddingVertical: 8, fontSize: 13, minHeight: 44 },
+    biometricNotice: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      padding: 10,
+      borderRadius: 8,
+      marginBottom: 14,
+      backgroundColor: theme.infoBoxBackground,
+    },
+    biometricText: { fontSize: 13, color: theme.textSecondary },
+    buyButton: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      alignItems: 'center',
+      gap: 8,
+      borderRadius: 10,
+      paddingVertical: 14,
+      backgroundColor: theme.buttonInactive,
+    },
+    buyButtonEnabled: { backgroundColor: theme.button },
+    buyButtonText: { fontSize: 15, fontWeight: '700', color: theme.text },
+    buyButtonTextEnabled: { color: theme.buttonText },
+    disclaimer: { fontSize: 11, marginTop: 12, lineHeight: 16, color: theme.textSecondary },
+  });
+};
