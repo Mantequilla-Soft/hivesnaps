@@ -389,7 +389,7 @@ const ProfileScreen = () => {
             )}
 
             {/* snapie.io insights: content profile and curation score */}
-            <ProfileInsights username={profile.username} colors={colors} />
+            <ProfileInsights username={profile.username} colors={colors} styles={styles} />
 
             {/* Stats Section */}
             <View

@@ -39,6 +39,13 @@ interface ProfileScreenColors extends Theme {
   loadMoreButtonTextColor: string;
   logoutButtonBackground: string;
   errorTextColor: string;
+  insightCardBackground: string;
+  insightCardBorderColor: string;
+  insightHeadingColor: string;
+  insightPillBackground: string;
+  insightPillBorderColor: string;
+  insightMutedTextColor: string;
+  insightTrackColor: string;
 }
 
 export const createProfileScreenStyles = (isDark: boolean) => {
@@ -77,6 +84,13 @@ export const createProfileScreenStyles = (isDark: boolean) => {
     loadMoreButtonTextColor: theme.text,
     logoutButtonBackground: theme.mutedButton,
     errorTextColor: theme.text,
+    insightCardBackground: theme.bubble,
+    insightCardBorderColor: theme.border,
+    insightHeadingColor: theme.textSecondary,
+    insightPillBackground: `${theme.button}18`,
+    insightPillBorderColor: `${theme.button}55`,
+    insightMutedTextColor: theme.textSecondary,
+    insightTrackColor: theme.border,
   };
 
   return StyleSheet.create({
@@ -470,5 +484,57 @@ export const createProfileScreenStyles = (isDark: boolean) => {
       fontWeight: 'bold',
       color: extendedColors.retryButtonTextColor,
     },
+    // Profile insights (content profile + curation score cards)
+    insightsWrap: { width: '100%', gap: 10, marginBottom: 16 },
+    insightCard: {
+      borderWidth: 1,
+      borderRadius: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      backgroundColor: extendedColors.insightCardBackground,
+      borderColor: extendedColors.insightCardBorderColor,
+    },
+    insightCurationCard: { paddingVertical: 0 },
+    insightHeading: {
+      fontSize: 11,
+      fontWeight: '700',
+      letterSpacing: 1,
+      marginBottom: 10,
+      color: extendedColors.insightHeadingColor,
+    },
+    insightHeadingInline: { marginBottom: 0 },
+    insightPills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 },
+    insightPill: {
+      borderWidth: 1,
+      borderRadius: 14,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      backgroundColor: extendedColors.insightPillBackground,
+      borderColor: extendedColors.insightPillBorderColor,
+    },
+    insightPillText: { fontSize: 13, color: extendedColors.text },
+    insightFacts: { fontSize: 12, lineHeight: 18, color: extendedColors.insightMutedTextColor },
+    insightCurationHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12 },
+    insightChip: { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
+    insightChipText: { fontSize: 12, fontWeight: '700' },
+    insightSpacer: { flex: 1 },
+    insightDetails: { paddingBottom: 12, gap: 10 },
+    insightSubScore: { gap: 4 },
+    insightSubScoreRow: { flexDirection: 'row', justifyContent: 'space-between' },
+    insightSubScoreLabel: { fontSize: 12, color: extendedColors.insightMutedTextColor },
+    insightSubScoreValue: { fontSize: 12, fontWeight: '700', color: extendedColors.text },
+    insightTrack: {
+      height: 6,
+      borderRadius: 3,
+      overflow: 'hidden',
+      backgroundColor: extendedColors.insightTrackColor,
+    },
+    insightFill: { height: 6, borderRadius: 3 },
+    insightMetrics: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 4 },
+    insightMetric: { alignItems: 'center' },
+    insightMetricValue: { fontSize: 15, fontWeight: '700', color: extendedColors.text },
+    insightMetricLabel: { fontSize: 11, color: extendedColors.insightMutedTextColor },
+    insightLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
+    insightLinkText: { fontSize: 13, fontWeight: '600', color: extendedColors.button },
   });
 };
