@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { Theme, getTheme } from '../constants/Colors';
+import { Theme, getTheme, palette } from '../constants/Colors';
 
 /**
  * ProfileScreen Styles
@@ -170,6 +170,60 @@ export const createProfileScreenStyles = (isDark: boolean) => {
       textAlign: 'center',
       color: extendedColors.displayNameColor,
     },
+    // PeakD-style account badges (AccountBadges)
+    badgeRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'center',
+      gap: 8,
+      marginTop: 8,
+      marginBottom: 8,
+      paddingHorizontal: 16,
+    },
+    badge: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      borderWidth: 1,
+      overflow: 'hidden',
+      borderColor: extendedColors.border,
+    },
+    badgeIcon: { width: '100%', height: '100%' },
+    badgeBackdrop: {
+      flex: 1,
+      backgroundColor: palette.overlayMedium,
+      justifyContent: 'center',
+      padding: 32,
+    },
+    badgeCard: {
+      borderRadius: 16,
+      borderWidth: StyleSheet.hairlineWidth,
+      padding: 20,
+      alignItems: 'center',
+      backgroundColor: extendedColors.background,
+      borderColor: extendedColors.border,
+    },
+    badgeClose: { position: 'absolute', top: 12, right: 12, padding: 4, zIndex: 1 },
+    badgeCardIcon: { width: 72, height: 72, borderRadius: 36, marginBottom: 12 },
+    badgeName: { fontSize: 17, fontWeight: '700', textAlign: 'center', color: extendedColors.text },
+    badgeAbout: {
+      fontSize: 14,
+      lineHeight: 20,
+      textAlign: 'center',
+      marginTop: 8,
+      color: extendedColors.textSecondary,
+    },
+    badgeLink: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginTop: 16,
+      paddingHorizontal: 18,
+      paddingVertical: 10,
+      borderRadius: 20,
+      backgroundColor: extendedColors.button,
+    },
+    badgeLinkText: { fontSize: 14, fontWeight: '700', color: extendedColors.buttonText },
     socialStats: {
       flexDirection: 'row',
       justifyContent: 'center',
