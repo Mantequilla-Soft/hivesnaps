@@ -68,6 +68,19 @@ export const palette = {
 } as const;
 
 // ============================================================================
+// SCORE BANDS (curation score on profiles)
+// ============================================================================
+// Fill + a text color that clears WCAG AA (4.5:1) on it, matching snapie.io's
+// bands. The general success/warning colors aren't used here: white on them
+// is only 2.4:1 and 2.2:1, and there is no "excellent" purple among them.
+export const scoreBandColors = {
+  excellent: { fill: '#805AD5', text: '#FFFFFF' },
+  good: { fill: '#38A169', text: '#171923' },
+  fair: { fill: '#D69E2E', text: '#171923' },
+  poor: { fill: '#C53030', text: '#FFFFFF' },
+} as const;
+
+// ============================================================================
 // THEME TYPE DEFINITION
 // ============================================================================
 export interface Theme {
