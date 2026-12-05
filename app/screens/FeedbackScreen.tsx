@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
     View,
     Text,
@@ -11,7 +11,6 @@ import {
     Platform,
     Linking,
     Alert,
-    StyleSheet,
 } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -21,6 +20,7 @@ import { usePreventRemove } from '@react-navigation/native';
 import { useTheme } from '../../hooks/useTheme';
 import { useAuth } from '../../store/context';
 import { useFeedbackForm } from '../../hooks/useFeedbackForm';
+import { createFeedbackScreenStyles } from '../../styles/FeedbackScreenStyles';
 import { FEEDBACK_MESSAGE_MAX, FEEDBACK_TITLE_MAX, type FeedbackCategory } from '../../services/feedbackService';
 
 const CATEGORIES: { key: FeedbackCategory; label: string; icon: React.ComponentProps<typeof FontAwesome>['name'] }[] = [
@@ -35,6 +35,7 @@ const CATEGORIES: { key: FeedbackCategory; label: string; icon: React.ComponentP
  */
 const FeedbackScreen = (): React.JSX.Element => {
     const theme = useTheme();
+    const styles = useMemo(() => createFeedbackScreenStyles(theme.isDark), [theme.isDark]);
     const router = useRouter();
     const navigation = useNavigation();
     const { currentUsername } = useAuth();
@@ -63,13 +64,13 @@ const FeedbackScreen = (): React.JSX.Element => {
     const stageLabel = stage === 'uploading' ? 'Uploading screenshot…' : stage === 'sending' ? 'Sending…' : null;
 
     return (
-        <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
+        <SafeAreaView style={styles.container}>
             <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-                <View style={[styles.header, { borderBottomColor: theme.border }]}>
+                <View style={styles.header}>
                     <TouchableOpacity onPress={close} style={styles.headerButton} accessibilityRole="button" disabled={busy}>
-                        <Text style={[styles.headerButtonText, { color: theme.text }]}>{sent ? 'Done' : 'Cancel'}</Text>
+                        <Text style={styles.headerButtonText}>{sent ? 'Done' : 'Cancel'}</Text>
                     </TouchableOpacity>
-                    <Text style={[styles.title, { color: theme.text }]}>Send feedback</Text>
+                    <Text style={styles.title}>Send feedback</Text>
                     {sent ? (
                         <View style={styles.headerButton} />
                     ) : (
@@ -78,7 +79,7 @@ const FeedbackScreen = (): React.JSX.Element => {
                             disabled={!canSend}
                             style={[
                                 styles.sendButton,
-                                { backgroundColor: canSend ? theme.button : theme.buttonInactive },
+                                !canSend && styles.sendButtonDisabled,
                             ]}
                             accessibilityRole="button"
                             accessibilityLabel="Send feedback"
@@ -86,7 +87,7 @@ const FeedbackScreen = (): React.JSX.Element => {
                             {busy ? (
                                 <ActivityIndicator size="small" color={theme.buttonText} />
                             ) : (
-                                <Text style={[styles.sendText, { color: theme.buttonText }]}>Send</Text>
+                                <Text style={styles.sendText}>Send</Text>
                             )}
                         </TouchableOpacity>
                     )}
@@ -95,17 +96,17 @@ const FeedbackScreen = (): React.JSX.Element => {
                 {sent ? (
                     <View style={styles.sent}>
                         <FontAwesome name="check-circle" size={48} color={theme.success} />
-                        <Text style={[styles.sentTitle, { color: theme.text }]}>Thanks! We got it.</Text>
-                        <Text style={[styles.sentText, { color: theme.textSecondary }]}>
+                        <Text style={styles.sentTitle}>Thanks! We got it.</Text>
+                        <Text style={styles.sentText}>
                             Your note is now an issue the team reads. You can follow it on GitHub.
                         </Text>
                         {sent.issueUrl ? (
                             <TouchableOpacity
                                 onPress={() => Linking.openURL(sent.issueUrl!).catch(() => {})}
-                                style={[styles.linkButton, { borderColor: theme.button }]}
+                                style={styles.linkButton}
                                 accessibilityRole="link"
                             >
-                                <Text style={[styles.linkText, { color: theme.button }]}>View on GitHub</Text>
+                                <Text style={styles.linkText}>View on GitHub</Text>
                                 <FontAwesome name="external-link" size={12} color={theme.button} />
                             </TouchableOpacity>
                         ) : null}
@@ -122,21 +123,20 @@ const FeedbackScreen = (): React.JSX.Element => {
                                         disabled={busy}
                                         style={[
                                             styles.category,
-                                            { borderColor: selected ? theme.button : theme.inputBorder },
-                                            selected && { backgroundColor: theme.button },
+                                            selected && styles.categorySelected,
                                         ]}
                                         accessibilityRole="button"
                                         accessibilityState={{ selected }}
                                     >
                                         <FontAwesome name={c.icon} size={14} color={selected ? theme.buttonText : theme.icon} />
-                                        <Text style={[styles.categoryText, { color: selected ? theme.buttonText : theme.text }]}>{c.label}</Text>
+                                        <Text style={[styles.categoryText, selected && styles.categoryTextSelected]}>{c.label}</Text>
                                     </Pressable>
                                 );
                             })}
                         </View>
 
                         <TextInput
-                            style={[styles.input, { color: theme.text, borderColor: theme.inputBorder }]}
+                            style={styles.input}
                             value={title}
                             onChangeText={setTitle}
                             placeholder={category === 'bug' ? 'What went wrong?' : category === 'idea' ? 'Your idea in a few words' : 'Title'}
@@ -146,7 +146,7 @@ const FeedbackScreen = (): React.JSX.Element => {
                             accessibilityLabel="Title"
                         />
                         <TextInput
-                            style={[styles.input, styles.message, { color: theme.text, borderColor: theme.inputBorder }]}
+                            style={[styles.input, styles.message]}
                             value={body}
                             onChangeText={setBody}
                             placeholder={
@@ -163,7 +163,7 @@ const FeedbackScreen = (): React.JSX.Element => {
                         />
 
                         {screenshot ? (
-                            <View style={[styles.preview, { borderColor: theme.inputBorder }]}>
+                            <View style={styles.preview}>
                                 <ExpoImage source={{ uri: screenshot.uri }} style={styles.previewImage} contentFit="cover" />
                                 <TouchableOpacity
                                     onPress={form.removeScreenshot}
@@ -179,17 +179,17 @@ const FeedbackScreen = (): React.JSX.Element => {
                             <TouchableOpacity
                                 onPress={attach}
                                 disabled={busy}
-                                style={[styles.attach, { borderColor: theme.inputBorder }]}
+                                style={styles.attach}
                                 accessibilityRole="button"
                             >
                                 <FontAwesome name="image" size={16} color={theme.icon} />
-                                <Text style={[styles.attachText, { color: theme.text }]}>Attach a screenshot (optional)</Text>
+                                <Text style={styles.attachText}>Attach a screenshot (optional)</Text>
                             </TouchableOpacity>
                         )}
 
-                        {stageLabel ? <Text style={[styles.hint, { color: theme.textSecondary }]}>{stageLabel}</Text> : null}
-                        {error ? <Text style={[styles.error, { color: theme.error }]}>{error}</Text> : null}
-                        <Text style={[styles.hint, { color: theme.textSecondary }]}>
+                        {stageLabel ? <Text style={styles.hint}>{stageLabel}</Text> : null}
+                        {error ? <Text style={styles.error}>{error}</Text> : null}
+                        <Text style={styles.hint}>
                             Your note becomes a public GitHub issue the team reads, with your username and app version.
                             Screenshots are uploaded publicly too, so leave out anything private.
                         </Text>
@@ -203,39 +203,3 @@ const FeedbackScreen = (): React.JSX.Element => {
 export default FeedbackScreen;
 
 export const options = { headerShown: false };
-
-const styles = StyleSheet.create({
-    container: { flex: 1 },
-    flex: { flex: 1 },
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingHorizontal: 16,
-        paddingVertical: 10,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-    },
-    headerButton: { paddingVertical: 6, minWidth: 64 },
-    headerButtonText: { fontSize: 16 },
-    title: { fontSize: 17, fontWeight: '700' },
-    sendButton: { minWidth: 64, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 18, alignItems: 'center' },
-    sendText: { fontSize: 15, fontWeight: '700' },
-    content: { padding: 16, paddingBottom: 40 },
-    categories: { flexDirection: 'row', gap: 8, marginBottom: 14 },
-    category: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 7 },
-    categoryText: { fontSize: 14, fontWeight: '600' },
-    input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, marginBottom: 12 },
-    message: { minHeight: 140 },
-    attach: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderStyle: 'dashed', borderRadius: 10, padding: 14, marginBottom: 12 },
-    attachText: { fontSize: 14 },
-    preview: { borderWidth: 1, borderRadius: 10, overflow: 'hidden', marginBottom: 12 },
-    previewImage: { width: '100%', height: 200 },
-    removeScreenshot: { position: 'absolute', top: 8, right: 8, backgroundColor: 'rgba(0,0,0,0.45)', borderRadius: 14, padding: 3 },
-    hint: { fontSize: 12, lineHeight: 17, marginTop: 4 },
-    error: { fontSize: 13, marginTop: 4 },
-    sent: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 12 },
-    sentTitle: { fontSize: 20, fontWeight: '700' },
-    sentText: { fontSize: 14, textAlign: 'center', lineHeight: 20 },
-    linkButton: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 18, paddingHorizontal: 16, paddingVertical: 8, marginTop: 8 },
-    linkText: { fontSize: 14, fontWeight: '600' },
-});

@@ -303,7 +303,7 @@ const ProfileScreen = () => {
             />
 
             {/* PeakD-style account badges */}
-            <AccountBadges username={profile.username} colors={colors} />
+            <AccountBadges username={profile.username} colors={colors} styles={styles} />
 
             {/* Follower/Following Counts */}
             <View style={styles.socialStats}>
