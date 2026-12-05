@@ -353,7 +353,7 @@ const WalletScreen = (): React.JSX.Element => {
                     <FontAwesome name="arrow-left" size={18} color={theme.text} />
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>Wallet</Text>
-                {refreshing && <ActivityIndicator size="small" color={theme.icon} style={{ marginLeft: 'auto' }} />}
+                {refreshing && <ActivityIndicator size="small" color={theme.icon} style={styles.refreshSpinner} />}
             </View>
 
             {loading ? (
@@ -365,7 +365,7 @@ const WalletScreen = (): React.JSX.Element => {
                 <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
                     {/* Pending rewards — claim straight from the wallet */}
                     {showRewards && pendingRewards && (
-                        <View style={{ marginHorizontal: -12, marginTop: -8, marginBottom: 16 }}>
+                        <View style={styles.rewardsBannerWrap}>
                             <PendingRewardsBanner
                                 rewards={pendingRewards}
                                 onPress={handleClaim}
@@ -384,7 +384,7 @@ const WalletScreen = (): React.JSX.Element => {
                             <View style={styles.balanceRow}>
                                 <View style={styles.balanceItem}>
                                     <Text style={styles.balanceValue} numberOfLines={1} adjustsFontSizeToFit>{walletData.hiveBalance.toFixed(3)}</Text>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                    <View style={styles.balanceLabelRow}>
                                         <Text style={styles.balanceLabel}>HIVE</Text>
                                         <TermInfo term="hive" color={theme.textSecondary} size={12} />
                                     </View>
@@ -392,7 +392,7 @@ const WalletScreen = (): React.JSX.Element => {
                                 <View style={styles.balanceDivider} />
                                 <View style={styles.balanceItem}>
                                     <Text style={styles.balanceValue} numberOfLines={1} adjustsFontSizeToFit>{walletData.hbdBalance.toFixed(3)}</Text>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                    <View style={styles.balanceLabelRow}>
                                         <Text style={styles.balanceLabel}>HBD</Text>
                                         <TermInfo term="hbd" color={theme.textSecondary} size={12} />
                                     </View>
@@ -400,7 +400,7 @@ const WalletScreen = (): React.JSX.Element => {
                                 <View style={styles.balanceDivider} />
                                 <View style={styles.balanceItem}>
                                     <Text style={styles.balanceValue} numberOfLines={1} adjustsFontSizeToFit>{walletData.hivePower.toFixed(3)}</Text>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                    <View style={styles.balanceLabelRow}>
                                         <Text style={styles.balanceLabel}>HP</Text>
                                         <TermInfo term="hp" color={theme.textSecondary} size={12} />
                                     </View>
@@ -425,6 +425,7 @@ const WalletScreen = (): React.JSX.Element => {
                     {walletData && (
                         <SavingsCard
                             colors={colors}
+                            styles={styles}
                             savingsHive={walletData.savingsHive}
                             savingsHbd={walletData.savingsHbd}
                             hbdInterestRate={walletData.hbdInterestRate}
@@ -444,6 +445,7 @@ const WalletScreen = (): React.JSX.Element => {
                     {walletData && (
                         <DelegationsCard
                             colors={colors}
+                            styles={styles}
                             delegations={delegations}
                             loadFailed={extrasFailed}
                             onRetry={retryExtras}

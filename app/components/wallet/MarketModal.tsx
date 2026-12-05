@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
 import { WalletModalShell, AmountField, ActiveKeyField, Callout, type WalletColors } from './walletUi';
+import { palette } from '../../../constants/Colors';
 import { isAmountValid } from '../../../utils/wallet';
 import { minReceive, quoteSwap, SLIPPAGE_CHOICES, type OrderBook, type SwapDirection } from '../../../utils/market';
 import { fetchFeedPrice, fetchOrderBook } from '../../../services/marketService';
@@ -195,7 +196,7 @@ export const MarketModal: React.FC<MarketModalProps> = ({
             <View style={[styles.summary, { backgroundColor: colors.bubble }]}>
                 {priceError && !book ? (
                     <Pressable onPress={loadPrices} accessibilityRole="button">
-                        <Text style={[styles.summaryText, { color: colors.error ?? '#E74C3C' }]}>
+                        <Text style={[styles.summaryText, { color: colors.error ?? palette.error }]}>
                             Couldn’t load market prices. Tap to retry.
                         </Text>
                     </Pressable>
@@ -212,13 +213,13 @@ export const MarketModal: React.FC<MarketModalProps> = ({
                             <Row label="At least" value={`${fmt(min)} ${get}`} colors={colors} />
                             <Row label="Average price" value={`${quote.averagePrice.toFixed(4)} HBD per HIVE`} colors={colors} />
                             {stale && (
-                                <Text style={[styles.note, { color: colors.error ?? '#E74C3C' }]}>
+                                <Text style={[styles.note, { color: colors.error ?? palette.error }]}>
                                     Couldn’t refresh prices; these may be out of date. Tap ↻ to retry.
                                 </Text>
                             )}
                         </>
                     ) : (
-                        <Text style={[styles.summaryText, { color: colors.error ?? '#E74C3C' }]}>
+                        <Text style={[styles.summaryText, { color: colors.error ?? palette.error }]}>
                             There isn’t enough {get} on the market right now for this amount. Try a smaller one.
                         </Text>
                     )

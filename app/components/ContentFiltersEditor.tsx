@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, Switch, StyleSheet, AccessibilityInfo } from 'react-native';
+import { palette } from '../../constants/Colors';
 import { Ionicons } from '@expo/vector-icons';
 import { useContentFilter } from '@snapie/content-filter/react';
 import { describeRule, hasRule, ruleKey } from '@snapie/content-filter';
@@ -96,7 +97,7 @@ export default function ContentFiltersEditor({ colors }: Props): React.JSX.Eleme
         accessibilityHint="Type a hashtag, app:name, or app:name followed by a hashtag, then press done"
       />
       {error ? (
-        <Text style={[styles.error, { color: colors.error ?? '#E74C3C' }]} accessibilityLiveRegion="polite">
+        <Text style={[styles.error, { color: colors.error ?? palette.error }]} accessibilityLiveRegion="polite">
           {error}
         </Text>
       ) : null}
