@@ -32,6 +32,7 @@ import { PointsSection } from '../components/profile/PointsSection';
 import { ProfileSnaps } from '../components/profile/ProfileSnaps';
 import { ProfilePostList } from '../components/profile/ProfilePostList';
 import { AccountBadges } from '../components/profile/AccountBadges';
+import { ProfileInsights } from '../components/profile/ProfileInsights';
 // ContentModal removed - now using ComposeScreen for edit
 
 // Import custom hooks
@@ -386,6 +387,9 @@ const ProfileScreen = () => {
                 </Text>
               </View>
             )}
+
+            {/* snapie.io insights: content profile and curation score */}
+            <ProfileInsights username={profile.username} colors={colors} />
 
             {/* Stats Section */}
             <View
