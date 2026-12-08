@@ -4,6 +4,7 @@ import { getClient } from '../services/HiveClient';
 import { avatarService } from '../services/AvatarService';
 import type { ActiveVote } from '../services/ModerationService';
 import { activeVoteNet, deriveNetVotes } from '../utils/votes';
+import { getPostPayout } from '../utils/payout';
 import { subscribePostVoted, postVoteKey, POST_VOTED_TTL_MS, type PostVotedEvent } from '../utils/globalEvents';
 
 export const SNAPIE_COMMUNITY = 'hive-178315';
@@ -17,7 +18,12 @@ export interface RawBlogPost {
   json_metadata?: string;
   created: string;
   updated?: string;
+  /** bridge: total payout in HBD, pending or already paid. */
+  payout?: number;
   pending_payout_value?: string;
+  author_payout_value?: string;
+  curator_payout_value?: string;
+  /** condenser only; bridge doesn't send it. */
   total_payout_value?: string;
   net_votes?: number;
   children?: number;
@@ -34,8 +40,8 @@ export interface BlogPost {
   body: string;
   json_metadata: string;
   created: string;
-  pending_payout_value: string;
-  total_payout_value: string;
+  /** $ payout: pending while open, author + curators once paid out. */
+  payout: number;
   net_votes: number;
   children: number;
   thumbnailUrl: string | null;
@@ -85,8 +91,7 @@ export function parseBlogPosts(raw: RawBlogPost[]): BlogPost[] {
         body: item.body ?? '',
         json_metadata: item.json_metadata ?? '{}',
         created: item.created,
-        pending_payout_value: item.pending_payout_value ?? '0.000 HBD',
-        total_payout_value: item.total_payout_value ?? '0.000 HBD',
+        payout: getPostPayout(item),
         // bridge.get_ranked_posts omits net_votes entirely — derive it from
         // the voter list so the card doesn't permanently show 0 votes.
         net_votes: typeof item.net_votes === 'number' ? item.net_votes : deriveNetVotes(active_votes),

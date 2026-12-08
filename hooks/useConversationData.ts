@@ -4,6 +4,7 @@ import { getClient } from '../services/HiveClient';
 import { useOptimisticUpdates } from './useOptimisticUpdates';
 import { avatarService } from '../services/AvatarService';
 import { hasUserVoted } from '../utils/votes';
+import { getPostPayout } from '../utils/payout';
 
 const client = getClient();
 
@@ -126,11 +127,7 @@ export const useConversationData = (
             const avatarUrl =
               avatarProfileCache[fullReply.author] ||
               `https://images.hive.blog/u/${fullReply.author}/avatar/original`;
-            const payout = parseFloat(
-              fullReply.pending_payout_value
-                ? fullReply.pending_payout_value.replace(' HBD', '')
-                : '0'
-            );
+            const payout = getPostPayout(fullReply);
             // Determine this reply's community: use its own category if hive-XXXXX, else inherit from parent
             const replyCommunity =
               typeof fullReply.category === 'string' && /^hive-\d+$/i.test(fullReply.category)
@@ -215,11 +212,7 @@ export const useConversationData = (
         created: post.created,
         voteCount: post.net_votes,
         replyCount: post.children,
-        payout: parseFloat(
-          post.pending_payout_value
-            ? post.pending_payout_value.replace(' HBD', '')
-            : '0'
-        ),
+        payout: getPostPayout(post),
         permlink: post.permlink,
         hasUpvoted: checkHasUpvoted(post.active_votes),
         active_votes: post.active_votes,
@@ -341,11 +334,7 @@ export const useConversationData = (
             created: post.created,
             voteCount: post.net_votes,
             replyCount: post.children,
-            payout: parseFloat(
-              post.pending_payout_value
-                ? post.pending_payout_value.replace(' HBD', '')
-                : '0'
-            ),
+            payout: getPostPayout(post),
             permlink: post.permlink,
             hasUpvoted: checkHasUpvoted(post.active_votes),
             active_votes: post.active_votes,

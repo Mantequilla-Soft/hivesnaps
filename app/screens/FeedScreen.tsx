@@ -65,6 +65,7 @@ import UpvoteModal from '../../components/UpvoteModal';
 import { addPromiseIfValid } from '../../utils/promiseUtils';
 import { subscribeGlobalRefresh } from '../../utils/globalEvents';
 import { getTheme } from '../../constants/Colors';
+import { getPostPayout } from '../../utils/payout';
 
 
 type FeedTab = {
@@ -1228,11 +1229,7 @@ const FeedScreenRefactored = () => {
                 // the blockchain-native field, fall back to the pre-mapped one.
                 voteCount: item.net_votes ?? item.voteCount ?? 0,
                 replyCount: item.children ?? item.replyCount ?? 0,
-                payout: parseFloat(
-                  item.pending_payout_value
-                    ? item.pending_payout_value.replace(' HBD', '')
-                    : '0'
-                ),
+                payout: getPostPayout(item),
                 permlink: item.permlink,
                 hasUpvoted: hasUserVoted(item.active_votes, username),
                 community: typeof (item as any).category === 'string' && /^hive-\d+$/i.test((item as any).category) ? (item as any).category : undefined,

@@ -19,6 +19,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import Snap from '../components/Snap';
 import { getClient } from '../../services/HiveClient';
 import UpvoteModal from '../../components/UpvoteModal';
+import { getPostPayout } from '../../utils/payout';
 
 // Use local twitterColors definition (copied from FeedScreen)
 const twitterColors = {
@@ -304,11 +305,7 @@ const DiscoveryScreen = () => {
               created: item.created,
               voteCount: item.net_votes || 0,
               replyCount: item.children || 0,
-              payout: parseFloat(
-                item.pending_payout_value
-                  ? item.pending_payout_value.replace(' HBD', '')
-                  : '0'
-              ),
+              payout: getPostPayout(item),
               permlink: item.permlink,
               hasUpvoted: item.hasUpvoted,
               community: typeof (item as any).category === 'string' && /^hive-\d+$/i.test((item as any).category) ? (item as any).category : undefined,

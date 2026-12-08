@@ -21,7 +21,7 @@ jest.mock('@ecency/render-helper', () => ({
 
 import React from 'react';
 import { act, create } from 'react-test-renderer';
-import { useBlogFeed, UseBlogFeedResult, UseBlogFeedOptions, BlogPost, SNAPIE_COMMUNITY } from '../useBlogFeed';
+import { useBlogFeed, UseBlogFeedResult, UseBlogFeedOptions, BlogPost, SNAPIE_COMMUNITY, parseBlogPosts } from '../useBlogFeed';
 import { getClient } from '../../services/HiveClient';
 import { avatarService } from '../../services/AvatarService';
 import { emitPostVoted, POST_VOTED_TTL_MS } from '../../utils/globalEvents';
@@ -267,5 +267,25 @@ describe('useBlogFeed', () => {
     now += POST_VOTED_TTL_MS + 1;
     await act(async () => { await hook.result.fetchPosts(); });
     expect(hook.result.posts[0].net_votes).toBe(2); // chain data wins
+  });
+});
+
+describe('parseBlogPosts payout', () => {
+  it('shows what a paid-out bridge post paid, not $0 (#345)', () => {
+    // bridge sends `payout` (summed) and no total_payout_value after payout.
+    const [paid] = parseBlogPosts([
+      rawBridgePost({
+        created: '2025-05-01T12:00:00',
+        payout: 76.622,
+        pending_payout_value: '0.000 HBD',
+        author_payout_value: '38.334 HBD',
+        curator_payout_value: '38.288 HBD',
+        total_payout_value: undefined,
+      }) as any,
+    ]);
+    expect(paid.payout).toBe(76.622);
+
+    const [pending] = parseBlogPosts([rawBridgePost({ payout: 1.234 }) as any]);
+    expect(pending.payout).toBe(1.234);
   });
 });

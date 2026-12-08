@@ -7,17 +7,16 @@
  * the rows add up to the payout shown on the card.
  */
 
+import { getPostPayout, type PostPayoutFields } from './payout';
+
+// Re-exported: callers and tests import the payout helper from here too.
+export { getPostPayout, type PostPayoutFields };
+
 export interface RawActiveVote {
   voter: string;
   percent?: number | string;
   rshares?: number | string;
   reputation?: number | string;
-}
-
-export interface PostPayoutFields {
-  pending_payout_value?: string;
-  total_payout_value?: string;
-  curator_payout_value?: string;
 }
 
 export interface VoterRow {
@@ -31,23 +30,10 @@ export interface VoterRow {
   isDownvote: boolean;
 }
 
-function parseAmount(value: string | undefined): number {
-  if (!value) return 0;
-  const n = parseFloat(value);
-  return Number.isFinite(n) ? n : 0;
-}
-
 function toNumber(value: number | string | undefined): number | null {
   if (value === undefined || value === null || value === '') return null;
   const n = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(n) ? n : null;
-}
-
-/** Total $ payout for a post: pending while open, author + curator once paid. */
-export function getPostPayout(post: PostPayoutFields): number {
-  const pending = parseAmount(post.pending_payout_value);
-  if (pending > 0) return pending;
-  return parseAmount(post.total_payout_value) + parseAmount(post.curator_payout_value);
 }
 
 /** Convert raw Hive reputation to the familiar 25-based display score. */

@@ -6,6 +6,7 @@
 import { getClient } from '../services/HiveClient';
 import { detectPostType, type PostInfo } from './postTypeDetector';
 import { avatarService, type AvatarLoadResult } from '../services/AvatarService';
+import { getPostPayout } from './payout';
 
 // Constants for validation
 const MIN_USERNAME_LENGTH = 3;
@@ -388,11 +389,7 @@ export async function fetchHivePostInfo(
     }
 
     // Calculate payout
-    const payout = parseFloat(
-      post.pending_payout_value
-        ? post.pending_payout_value.replace(' HBD', '')
-        : '0'
-    );
+    const payout = getPostPayout(post);
 
     // Extract tags from metadata
     let tags: string[] = [];

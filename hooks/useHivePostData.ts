@@ -4,6 +4,7 @@ import { getClient } from '../services/HiveClient';
 import { avatarService } from '../services/AvatarService';
 import { ModerationService } from '../services/ModerationService';
 import { hasUserVoted } from '../utils/votes';
+import { getPostPayout } from '../utils/payout';
 
 const client = getClient();
 
@@ -155,11 +156,7 @@ export const useHivePostData = (
             const avatarUrl =
               avatarProfileCache.current[fullComment.author] ||
               `https://images.hive.blog/u/${fullComment.author}/avatar/original`;
-            const payout = parseFloat(
-              fullComment.pending_payout_value
-                ? fullComment.pending_payout_value.replace(' HBD', '')
-                : '0'
-            );
+            const payout = getPostPayout(fullComment);
 
             // Recursively fetch nested comments
             const childrenComments = await fetchCommentsTreeWithContent(
@@ -288,11 +285,7 @@ export const useHivePostData = (
         created: postData.created,
         voteCount: postData.net_votes || 0,
         replyCount: postData.children || 0,
-        payout: parseFloat(
-          postData.pending_payout_value
-            ? postData.pending_payout_value.replace(' HBD', '')
-            : '0'
-        ),
+        payout: getPostPayout(postData),
         avatarUrl,
         hasUpvoted: checkHasUpvotedLocal(postData.active_votes),
         active_votes: postData.active_votes,
