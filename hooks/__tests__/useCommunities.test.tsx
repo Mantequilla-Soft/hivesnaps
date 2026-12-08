@@ -154,6 +154,33 @@ it('pages past all-NSFW pages without waiting for a scroll that never comes', as
   expect(hook.result.communities.map(c => c.name)).toEqual(['hive-a', 'hive-b']);
 });
 
+it('reports a stalled list past the skip limit, and loadMore carries on from there', async () => {
+  const nsfw = (from: number) => Array.from({ length: 20 }, (_, i) => ({ ...community(`hive-n${from + i}`), is_nsfw: true }));
+  // Seven hidden pages before the first visible one (the service skips 5 per call).
+  const pages: unknown[][] = [0, 1, 2, 3, 4, 5, 6].map(i => nsfw(i * 100));
+  pages.push([community('hive-a'), ...nsfw(700).slice(1)]);
+  // Then, after a visible page, another seven hidden pages and a last one.
+  pages.push(...[8, 9, 10, 11, 12, 13, 14].map(i => nsfw(i * 100)), [community('hive-b')]);
+  let page = 0;
+  mockBridge({ list: () => pages[page++], subs: () => [] });
+  const hook = render(null);
+  await flush();
+  expect(hook.result.communities).toEqual([]);
+  expect(hook.result.stalled).toBe(true);
+
+  await act(async () => { await hook.result.loadMore(); });
+  expect(hook.result.communities.map(c => c.name)).toEqual(['hive-a']);
+  expect(hook.result.stalled).toBe(false);
+
+  await act(async () => { await hook.result.loadMore(); });
+  expect(hook.result.communities.map(c => c.name)).toEqual(['hive-a']);
+  expect(hook.result.stalled).toBe(true);
+  await act(async () => { await hook.result.loadMore(); });
+  expect(hook.result.communities.map(c => c.name)).toEqual(['hive-a', 'hive-b']);
+  expect(hook.result.stalled).toBe(false);
+  expect(page).toBe(pages.length);
+});
+
 it('a subscriptions read that started before a leave does not bring it back', async () => {
   let resolveSubs!: (rows: unknown) => void;
   let subsCalls = 0;
@@ -243,6 +270,43 @@ it('switching accounts drops the old account’s Explore flags, even if the new 
   await act(async () => { resolveOldPage([community('hive-20', true)]); await Promise.resolve(); });
   expect(container.result.communities.map(c => c.name)).not.toContain('hive-20');
   expect(container.result.isJoined('hive-20')).toBe(false);
+  jest.useRealTimers();
+});
+
+it('after a switch, membership is unknown (and join/leave refused) until the new account’s data loads', async () => {
+  jest.useFakeTimers();
+  let resolveBobSubs!: (rows: unknown) => void;
+  mockCall.mockImplementation((_api: string, method: string, params: { observer?: string; account?: string }) => {
+    if (method === 'list_all_subscriptions') {
+      if (params.account === 'bob') return new Promise(r => { resolveBobSubs = r; });
+      return Promise.resolve([]);
+    }
+    if (method !== 'list_communities') return Promise.reject(new Error(method));
+    if (params.observer === 'alice') return Promise.resolve([community('hive-1')]);
+    return Promise.reject(new Error('down'));
+  });
+  const container: { result: UseCommunitiesResult } = { result: null as unknown as UseCommunitiesResult };
+  const TestComponent = ({ user }: { user: string }) => { container.result = useCommunities(user); return null; };
+  let renderer!: ReactTestRenderer;
+  act(() => { renderer = create(React.createElement(TestComponent, { user: 'alice' })); });
+  mounted.push(renderer);
+  await flush();
+  expect(container.result.membershipKnown).toBe(true);
+
+  // Bob has joined hive-1, but neither of his reads has answered yet.
+  act(() => { renderer.update(React.createElement(TestComponent, { user: 'bob' })); });
+  await act(async () => { jest.advanceTimersByTime(400); await Promise.resolve(); await Promise.resolve(); });
+  expect(container.result.membershipKnown).toBe(false);
+  expect(container.result.isJoined('hive-1')).toBe(false);
+  await act(async () => { await container.result.toggleMembership({ name: 'hive-1', title: 'One' }); });
+  expect(broadcastPostingJson).not.toHaveBeenCalled();
+
+  await act(async () => { resolveBobSubs([['hive-1', 'One', 'member', '']]); await Promise.resolve(); });
+  expect(container.result.membershipKnown).toBe(true);
+  expect(container.result.isJoined('hive-1')).toBe(true);
+  (broadcastPostingJson as jest.Mock).mockResolvedValue(undefined);
+  await act(async () => { await container.result.toggleMembership({ name: 'hive-1', title: 'One' }); });
+  expect(broadcastPostingJson).toHaveBeenCalledWith('bob', 'community', ['unsubscribe', { community: 'hive-1' }]);
   jest.useRealTimers();
 });
 

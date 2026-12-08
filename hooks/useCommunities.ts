@@ -26,12 +26,22 @@ export interface UseCommunitiesResult {
   listQuery: string;
   loading: boolean;
   loadingMore: boolean;
+  /**
+   * The last page added nothing visible (all NSFW) but there are more: a
+   * list paging on scroll won't ask again by itself, so offer `loadMore`.
+   */
+  stalled: boolean;
   refreshing: boolean;
   error: string | null;
   joinedLoading: boolean;
   joinedError: string | null;
   /** The first Joined load for this account has finished (success or not). */
   joinedReady: boolean;
+  /**
+   * This account's memberships are known: its Joined list or its own
+   * Explore page has loaded. Until then Join/Leave can't tell which to send.
+   */
+  membershipKnown: boolean;
   /** Names with a join/leave broadcast in flight. */
   pending: ReadonlySet<string>;
   isJoined: (name: string) => boolean;
@@ -53,11 +63,15 @@ export function useCommunities(username: string | null): UseCommunitiesResult {
   const [listQuery, setListQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [stalled, setStalled] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [joinedLoading, setJoinedLoading] = useState(false);
   const [joinedError, setJoinedError] = useState<string | null>(null);
   const [joinedReady, setJoinedReady] = useState(!username);
+  // The account whose Joined list / Explore page last loaded successfully.
+  const [joinedFor, setJoinedFor] = useState<string | null>(null);
+  const [exploreFor, setExploreFor] = useState<string | null>(null);
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
 
   const requestRef = useRef(0);
@@ -96,8 +110,10 @@ export function useCommunities(username: string | null): UseCommunitiesResult {
         if (!mountedRef.current || request !== requestRef.current) return;
         setCommunities(applyEditsToCommunities(page.communities, editsSince(editSeq)));
         setListQuery(query);
+        setExploreFor(username);
         cursorRef.current = page.cursor;
         hasMoreRef.current = page.hasMore;
+        setStalled(page.hasMore && page.communities.length === 0);
       } catch (err) {
         console.warn('[useCommunities] list failed:', err);
         if (mountedRef.current && request === requestRef.current) {
@@ -129,6 +145,8 @@ export function useCommunities(username: string | null): UseCommunitiesResult {
       prev.map(c => (c.subscribed || c.role !== 'guest' ? { ...c, subscribed: false, role: 'guest' } : c))
     );
     editsRef.current = [];
+    setJoinedFor(null);
+    setExploreFor(null);
     setJoined([]);
     setJoinedError(null);
     setJoinedReady(!username);
@@ -150,7 +168,10 @@ export function useCommunities(username: string | null): UseCommunitiesResult {
     const current = () => mountedRef.current && request === joinedRequestRef.current && usernameRef.current === account;
     try {
       const list = await fetchSubscriptions(account);
-      if (current()) setJoined(applyEditsToJoined(list, editsSince(editSeq)));
+      if (current()) {
+        setJoined(applyEditsToJoined(list, editsSince(editSeq)));
+        setJoinedFor(account);
+      }
     } catch (err) {
       console.warn('[useCommunities] subscriptions failed:', err);
       if (current()) setJoinedError('Couldn’t load your communities.');
@@ -194,6 +215,7 @@ export function useCommunities(username: string | null): UseCommunitiesResult {
       });
       cursorRef.current = page.cursor;
       hasMoreRef.current = page.hasMore;
+      setStalled(page.hasMore && page.communities.length === 0);
     } catch (err) {
       console.warn('[useCommunities] load more failed:', err);
     } finally {
@@ -227,10 +249,13 @@ export function useCommunities(username: string | null): UseCommunitiesResult {
   }, [joined, communities]);
   const isJoined = useCallback((name: string) => joinedNames.has(name), [joinedNames]);
 
+  const membershipKnown = !!username && (joinedFor === username || exploreFor === username);
+
   const toggleMembership = useCallback(
     async (community: { name: string; title: string }) => {
       if (!username) throw new Error('Log in to join communities.');
-      if (pendingRef.current.has(community.name)) return;
+      // Not knowing whether they're a member, we can't pick join or leave.
+      if (!membershipKnown || pendingRef.current.has(community.name)) return;
       const next = !joinedNames.has(community.name);
       pendingRef.current.add(community.name);
       setPending(new Set(pendingRef.current));
@@ -243,7 +268,7 @@ export function useCommunities(username: string | null): UseCommunitiesResult {
         if (mountedRef.current) setPending(new Set(pendingRef.current));
       }
     },
-    [username, joinedNames]
+    [username, joinedNames, membershipKnown]
   );
 
   return {
@@ -255,11 +280,13 @@ export function useCommunities(username: string | null): UseCommunitiesResult {
     listQuery,
     loading,
     loadingMore,
+    stalled,
     refreshing,
     error,
     joinedLoading,
     joinedError,
     joinedReady,
+    membershipKnown,
     pending,
     isJoined,
     toggleMembership,

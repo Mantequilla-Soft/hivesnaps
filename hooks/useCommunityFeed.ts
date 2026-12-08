@@ -3,7 +3,10 @@ import { AppState } from 'react-native';
 import { useContentFilter } from '@snapie/content-filter/react';
 import { useBlogFeed, type BlogFeedSort, type BlogPost } from './useBlogFeed';
 import { contentFilterStore } from '../services/contentFilter';
-import { didLastMutedListFetchFail, fetchMutedList } from '../services/HiveMuteService';
+import { didLastMutedListFetchFail, fetchMutedList, mutedListExpiresAt } from '../services/HiveMuteService';
+
+/** After a failed mute fetch, try again this soon. */
+const MUTE_RETRY_MS = 5 * 60 * 1000;
 
 export interface UseCommunityFeedResult {
   /** Posts that pass the viewer's mutes and content filters. */
@@ -39,26 +42,49 @@ export function useCommunityFeed(tag: string, sort: BlogFeedSort, username: stri
   const [muteError, setMuteError] = useState<string | null>(null);
   const mountedRef = useRef(true);
   const mutedRef = useRef<ReadonlySet<string> | null>(null);
+  // The account `muted` belongs to, the latest mute request, and the timer
+  // that rechecks the list when its cache goes stale.
+  const mutedForRef = useRef<string | null | undefined>(undefined);
+  const muteRequestRef = useRef(0);
+  const recheckRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (recheckRef.current) clearTimeout(recheckRef.current);
     };
   }, []);
 
   // Posts are only shown against a mute list we trust. fetchMutedList never
   // throws, but after a failure it may hand back a stale or partial list:
   // keep the last good one if we have it, else keep posts hidden and say so.
-  const loadMuted = useCallback(async () => {
+  // Mutes belong to one account: another account starts over (posts
+  // hidden) and a response for an earlier request or account is dropped.
+  const loadMuted = useCallback(async (): Promise<void> => {
+    const request = ++muteRequestRef.current;
+    if (recheckRef.current) clearTimeout(recheckRef.current);
+    recheckRef.current = null;
+    if (mutedForRef.current !== username) {
+      mutedForRef.current = username;
+      mutedRef.current = null;
+      setMuted(null);
+      setMuteError(null);
+    }
     if (!username) {
       mutedRef.current = new Set();
       setMuted(mutedRef.current);
       return;
     }
     const list = await fetchMutedList(username);
-    if (!mountedRef.current) return;
-    if (!didLastMutedListFetchFail(username)) {
+    if (!mountedRef.current || request !== muteRequestRef.current) return;
+    const failed = didLastMutedListFetchFail(username);
+    // Recheck when the cache goes stale (or soon, after a failure), so a
+    // screen left open doesn't keep a day-old list.
+    const expiresAt = mutedListExpiresAt(username);
+    const delay = failed || expiresAt === null ? MUTE_RETRY_MS : Math.max(expiresAt - Date.now(), 0) + 1000;
+    recheckRef.current = setTimeout(() => void loadMuted(), delay);
+    if (!failed) {
       mutedRef.current = list;
       setMuted(list);
       setMuteError(null);
@@ -76,9 +102,8 @@ export function useCommunityFeed(tag: string, sort: BlogFeedSort, username: stri
     });
   }, [fetchPosts, loadMuted]);
 
-  // The mute cache expires after a day; recheck it whenever the app comes
-  // back to the foreground (a cache hit is free) so a long-open screen
-  // picks up a reload instead of holding a stale list forever.
+  // Timers don't run while the app is suspended: also recheck whenever it
+  // comes back to the foreground (a cache hit is free).
   useEffect(() => {
     const sub = AppState.addEventListener('change', state => {
       if (state === 'active') void loadMuted();

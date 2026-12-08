@@ -35,6 +35,8 @@ export function useCommunity(
   const mountedRef = useRef(true);
   // Bumped on every membership change for this community and account.
   const membershipRevRef = useRef(0);
+  // Which community and account `community` was loaded for.
+  const shownKeyRef = useRef<string | null>(null);
   // The latest of those changes, for a first load that lands after it.
   const latestChangeRef = useRef<boolean | null>(null);
   const joinPendingRef = useRef(false);
@@ -56,6 +58,13 @@ export function useCommunity(
     }
     const request = ++requestRef.current;
     const rev = membershipRevRef.current;
+    // Another account (or community) than the one shown: its membership
+    // doesn't apply, so don't offer Join/Leave on it while this loads.
+    const key = `${name}|${username ?? ''}`;
+    if (shownKeyRef.current !== key) {
+      shownKeyRef.current = key;
+      setCommunity(null);
+    }
     setLoading(true);
     setError(null);
     try {

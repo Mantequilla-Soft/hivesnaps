@@ -5,6 +5,8 @@ import type { createCommunitiesScreenStyles } from '../../../styles/CommunitiesS
 interface Props {
   joined: boolean;
   pending: boolean;
+  /** Membership not known yet: shown, but can't be pressed. */
+  disabled?: boolean;
   onPress: () => void;
   styles: ReturnType<typeof createCommunitiesScreenStyles>;
   /** Spinner color while a join/leave is broadcasting. */
@@ -13,13 +15,21 @@ interface Props {
 }
 
 /** Join / Joined toggle, as on snapie.io's JoinCommunityButton. */
-export const JoinCommunityButton: React.FC<Props> = ({ joined, pending, onPress, styles, spinnerColor, communityTitle }) => (
+export const JoinCommunityButton: React.FC<Props> = ({
+  joined,
+  pending,
+  disabled = false,
+  onPress,
+  styles,
+  spinnerColor,
+  communityTitle,
+}) => (
   <TouchableOpacity
-    style={[styles.joinButton, joined && styles.joinedButton]}
+    style={[styles.joinButton, joined && styles.joinedButton, disabled && styles.joinButtonDisabled]}
     onPress={onPress}
-    disabled={pending}
+    disabled={pending || disabled}
     accessibilityRole="button"
-    accessibilityState={{ selected: joined, busy: pending }}
+    accessibilityState={{ selected: joined, busy: pending, disabled }}
     accessibilityLabel={joined ? `Leave ${communityTitle}` : `Join ${communityTitle}`}
     hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
   >

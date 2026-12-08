@@ -14,6 +14,8 @@ interface Props {
   role?: string;
   joined: boolean;
   pending: boolean;
+  /** Join/Leave can't be pressed yet (membership still unknown). */
+  joinDisabled?: boolean;
   /** Hidden when signed out: there's no one to join as. */
   showJoin: boolean;
   onPress: () => void;
@@ -32,7 +34,7 @@ function metaLine(subscribers?: number, role?: string): string {
 }
 
 export const CommunityRow: React.FC<Props> = React.memo(
-  ({ name, title, about, subscribers, role, joined, pending, showJoin, onPress, onToggleJoin, styles, spinnerColor }) => {
+  ({ name, title, about, subscribers, role, joined, pending, joinDisabled, showJoin, onPress, onToggleJoin, styles, spinnerColor }) => {
     const meta = metaLine(subscribers, role);
     return (
       <TouchableOpacity style={styles.row} onPress={onPress} accessibilityRole="button" accessibilityLabel={`Open ${title}`}>
@@ -46,6 +48,7 @@ export const CommunityRow: React.FC<Props> = React.memo(
           <JoinCommunityButton
             joined={joined}
             pending={pending}
+            disabled={joinDisabled}
             onPress={onToggleJoin}
             styles={styles}
             spinnerColor={spinnerColor}

@@ -40,11 +40,13 @@ const CommunitiesScreen = (): React.JSX.Element => {
     listQuery,
     loading,
     loadingMore,
+    stalled,
     refreshing,
     error,
     joinedLoading,
     joinedError,
     joinedReady,
+    membershipKnown,
     pending,
     isJoined,
     toggleMembership,
@@ -97,6 +99,7 @@ const CommunitiesScreen = (): React.JSX.Element => {
         subscribers={item.subscribers}
         joined={isJoined(item.name)}
         pending={pending.has(item.name)}
+        joinDisabled={!membershipKnown}
         showJoin={showJoin}
         onPress={() => openCommunity(item.name)}
         onToggleJoin={() => handleToggle(item)}
@@ -104,7 +107,7 @@ const CommunitiesScreen = (): React.JSX.Element => {
         spinnerColor={theme.icon}
       />
     ),
-    [isJoined, pending, showJoin, openCommunity, handleToggle, styles, theme.icon]
+    [isJoined, pending, membershipKnown, showJoin, openCommunity, handleToggle, styles, theme.icon]
   );
 
   const renderJoined = useCallback(
@@ -115,6 +118,7 @@ const CommunitiesScreen = (): React.JSX.Element => {
         role={item.role}
         joined={isJoined(item.name)}
         pending={pending.has(item.name)}
+        joinDisabled={!membershipKnown}
         showJoin={showJoin}
         onPress={() => openCommunity(item.name)}
         onToggleJoin={() => handleToggle(item)}
@@ -122,7 +126,7 @@ const CommunitiesScreen = (): React.JSX.Element => {
         spinnerColor={theme.icon}
       />
     ),
-    [isJoined, pending, showJoin, openCommunity, handleToggle, styles, theme.icon]
+    [isJoined, pending, membershipKnown, showJoin, openCommunity, handleToggle, styles, theme.icon]
   );
 
   const refreshControl = (
@@ -234,7 +238,7 @@ const CommunitiesScreen = (): React.JSX.Element => {
               ListEmptyComponent={
                 searching ? (
                   <ActivityIndicator style={styles.status} color={theme.icon} />
-                ) : (
+                ) : stalled ? null : (
                   <Text style={styles.message}>
                     {query.trim() ? `No communities match “${query.trim()}”.` : 'No communities found.'}
                   </Text>
@@ -245,6 +249,14 @@ const CommunitiesScreen = (): React.JSX.Element => {
                   <View style={styles.footer}>
                     <ActivityIndicator color={theme.icon} />
                   </View>
+                ) : stalled ? (
+                  // The last page was all hidden communities, so scrolling
+                  // won't page again on its own.
+                  <TouchableOpacity onPress={loadMore} accessibilityRole="button">
+                    <Text style={styles.message}>
+                      <Text style={styles.retryText}>Load more communities</Text>
+                    </Text>
+                  </TouchableOpacity>
                 ) : null
               }
             />

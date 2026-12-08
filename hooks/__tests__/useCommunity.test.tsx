@@ -107,3 +107,23 @@ it('a join that lands during the first load is applied to that load', async () =
   await act(async () => { await hook.result.toggleJoin(); });
   expect(broadcastPostingJson).toHaveBeenLastCalledWith('me', 'community', ['unsubscribe', { community: 'hive-1' }]);
 });
+
+it('switching accounts hides the old account’s membership until the new one loads', async () => {
+  mockCall.mockResolvedValueOnce(raw(true));
+  const c: { result: UseCommunityResult } = { result: null as unknown as UseCommunityResult };
+  const T = ({ user }: { user: string }) => { c.result = useCommunity('hive-1', user); return null; };
+  let r!: ReactTestRenderer;
+  act(() => { r = create(React.createElement(T, { user: 'alice' })); });
+  mounted.push(r);
+  await flush();
+  expect(c.result.community).toMatchObject({ subscribed: true });
+
+  let resolveBob!: (v: unknown) => void;
+  mockCall.mockImplementationOnce(() => new Promise(res => { resolveBob = res; }));
+  act(() => { r.update(React.createElement(T, { user: 'bob' })); });
+  expect(c.result.community).toBeNull();
+  await act(async () => { await c.result.toggleJoin(); });
+  expect(broadcastPostingJson).not.toHaveBeenCalled();
+  await act(async () => { resolveBob(raw(false)); await Promise.resolve(); await Promise.resolve(); });
+  expect(c.result.community).toMatchObject({ subscribed: false });
+});

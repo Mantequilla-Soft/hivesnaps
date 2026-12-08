@@ -75,6 +75,7 @@ export const createCommunitiesScreenStyles = (isDark: boolean) => {
     joinedButton: { backgroundColor: 'transparent', borderColor: theme.border },
     joinText: { fontSize: 14, fontWeight: '700', color: theme.buttonText },
     joinedText: { color: theme.text },
+    joinButtonDisabled: { opacity: 0.5 },
 
     // Community page header
     hero: { padding: 16, borderBottomWidth: 1, borderBottomColor: theme.border },

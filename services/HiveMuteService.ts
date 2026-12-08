@@ -157,6 +157,13 @@ export function didLastMutedListFetchFail(username: string): boolean {
   return lastFetchFailed.get(username.toLowerCase()) ?? false;
 }
 
+/** When `username`'s cached muted list goes stale (and the next
+ *  fetchMutedList refetches), or null if nothing is cached. */
+export function mutedListExpiresAt(username: string): number | null {
+  const cached = cache.get(username.toLowerCase());
+  return cached ? cached.timestamp + CACHE_DURATION_MS : null;
+}
+
 /** Clears the cached muted list for a user, forcing the next
  *  fetchMutedList call to hit the network. Call after a mute/unmute. */
 export function clearMutedListCache(username: string): void {
