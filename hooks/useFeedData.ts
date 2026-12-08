@@ -8,6 +8,7 @@ import { fetchMutedList, didLastMutedListFetchFail } from '../services/HiveMuteS
 import { CACHE_DURATIONS } from '../store/types';
 import { usePatronList } from './usePatronList';
 import type { ActiveVote } from '../services/ModerationService';
+import { getPostPayout } from '../utils/payout';
 
 /**
  * Refactored Feed Data Hook with Ordered Container Map and Shared State Integration
@@ -79,6 +80,10 @@ export interface Snap {
   // Optional moderation-related fields returned by Hive APIs
   active_votes?: ActiveVote[];
   net_votes?: number;
+  // Condenser payout fields (see utils/payout.ts)
+  pending_payout_value?: string;
+  total_payout_value?: string;
+  curator_payout_value?: string;
   [key: string]: any;
 }
 
@@ -385,15 +390,7 @@ export function useFeedData(): UseFeedDataReturn {
       if (filter === 'trending') {
         // Sort by payout (trending) - filter() already returned a new array
         filteredSnaps.sort((a, b) => {
-          const payoutA =
-            parseFloat(a.pending_payout_value?.replace(' HBD', '') || '0') +
-            parseFloat(a.total_payout_value?.replace(' HBD', '') || '0') +
-            parseFloat(a.curator_payout_value?.replace(' HBD', '') || '0');
-          const payoutB =
-            parseFloat(b.pending_payout_value?.replace(' HBD', '') || '0') +
-            parseFloat(b.total_payout_value?.replace(' HBD', '') || '0') +
-            parseFloat(b.curator_payout_value?.replace(' HBD', '') || '0');
-          return payoutB - payoutA;
+          return getPostPayout(b) - getPostPayout(a);
         });
       }
       console.log(

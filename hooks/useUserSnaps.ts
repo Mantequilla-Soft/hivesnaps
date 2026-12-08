@@ -3,6 +3,7 @@ import { getClient } from '../services/HiveClient';
 import { useOptimisticUpdates } from './useOptimisticUpdates';
 import { avatarService } from '../services/AvatarService';
 import { hasUserVoted } from '../utils/votes';
+import { getPostPayout } from '../utils/payout';
 
 // User snap interface for profile bubbles
 export interface UserSnap {
@@ -213,14 +214,7 @@ export const useUserSnaps = (username: string | undefined) => {
   // Helper function to convert UserSnap to format expected by Snap component
   const convertUserSnapToSnapProps = useCallback(
     (userSnap: UserSnap, currentUsername: string | null) => {
-      // Calculate payout from pending_payout_value and total_payout_value
-      const pendingPayout = parseFloat(
-        (userSnap.pending_payout_value || '0.000 HBD').replace(' HBD', '')
-      );
-      const totalPayout = parseFloat(
-        (userSnap.total_payout_value || '0.000 HBD').replace(' HBD', '')
-      );
-      const payout = pendingPayout + totalPayout;
+      const payout = getPostPayout(userSnap);
 
       return {
         author: userSnap.author,

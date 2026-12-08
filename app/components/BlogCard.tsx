@@ -33,11 +33,8 @@ function buildExcerpt(body: string, maxLen = 140): string {
   return stripped.length > maxLen ? stripped.slice(0, maxLen).trimEnd() + '…' : stripped;
 }
 
-function formatPayout(pendingPayout: string, totalPayout: string): string {
-  const pending = parseFloat(pendingPayout);
-  const total = parseFloat(totalPayout);
-  const value = pending > 0 ? pending : total;
-  return isNaN(value) ? '$0.00' : `$${value.toFixed(2)}`;
+function formatPayout(payout: number): string {
+  return Number.isFinite(payout) ? `$${payout.toFixed(2)}` : '$0.00';
 }
 
 function formatTimeAgo(created: string): string {
@@ -59,10 +56,7 @@ export const BlogCard: React.FC<BlogCardProps> = ({ post, hasUpvoted = false, on
   const theme = useMemo(() => getTheme(isDark ? 'dark' : 'light'), [isDark]);
 
   const excerpt = useMemo(() => buildExcerpt(post.body), [post.body]);
-  const payout = useMemo(
-    () => formatPayout(post.pending_payout_value, post.total_payout_value),
-    [post.pending_payout_value, post.total_payout_value]
-  );
+  const payout = useMemo(() => formatPayout(post.payout), [post.payout]);
   const timeAgo = useMemo(() => formatTimeAgo(post.created), [post.created]);
 
   return (
