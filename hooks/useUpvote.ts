@@ -5,6 +5,7 @@ import { accountStorageService } from '../services/AccountStorageService';
 import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { calculateVoteValue } from '../utils/calculateVoteValue';
+import { payoutAfterVote } from '../utils/payout';
 import { useOptimisticUpdates } from './useOptimisticUpdates';
 import { emitPostVoted } from '../utils/globalEvents';
 import { awardPoints } from '../services/pointsService';
@@ -249,18 +250,13 @@ export const useUpvote = (
         const upvoteUpdates = createUpvoteUpdate(voteWeight, username || '');
         const currentVotes =
           upvoteTarget.snap.voteCount || upvoteTarget.snap.net_votes || 0;
-        const currentPayout =
-          upvoteTarget.snap.payout ||
-          parseFloat(
-            upvoteTarget.snap.pending_payout_value?.replace(' HBD', '') || '0'
-          );
 
         const updateData = {
           ...upvoteUpdates,
           voteCount: currentVotes + 1,
           net_votes: currentVotes + 1,
-          payout: currentPayout + estimatedValueIncrease,
-          pending_payout_value: `${(currentPayout + estimatedValueIncrease).toFixed(3)} HBD`,
+          // A paid-out post keeps what it paid (see payoutAfterVote).
+          ...payoutAfterVote(upvoteTarget.snap, estimatedValueIncrease),
         };
 
         console.log('[useUpvote] Update data:', updateData);
@@ -314,16 +310,18 @@ export const useUpvote = (
       weight: number,
       value: VoteValue | null
     ) => {
-      const estimatedValueIncrease = value ? parseFloat(value.usd) : 0;
       const upvoteUpdates = createUpvoteUpdate(weight, username || '');
       const targetSnap = snaps.find(
         s => s.author === target.author && s.permlink === target.permlink
       );
+      const estimatedValueIncrease = value ? parseFloat(value.usd) : 0;
 
       return updateSnapInArray(snaps, target.author, target.permlink, {
         ...upvoteUpdates,
         voteCount: (targetSnap?.voteCount || 0) + 1,
-        payout: (targetSnap?.payout || 0) + estimatedValueIncrease,
+        payout: targetSnap
+          ? payoutAfterVote(targetSnap, estimatedValueIncrease).payout
+          : estimatedValueIncrease,
       });
     },
     [username, updateSnapInArray, createUpvoteUpdate]

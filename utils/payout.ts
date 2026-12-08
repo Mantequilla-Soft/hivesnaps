@@ -1,28 +1,28 @@
 /**
  * A post's or snap's dollar payout, pending or paid out, from whichever
- * Hive API it came from. Same rules as snapie.io's getPayoutValue
- * (lib/hive/client-functions.ts):
+ * Hive API it came from (snapie.io's getPayoutValue covers the same cases):
  *
  * - bridge (get_ranked_posts, get_account_posts, get_post) sends `payout`,
  *   a number that is already pending-or-paid and author + curators.
  * - condenser (get_content, get_content_replies, get_discussions_*) sends
- *   strings. Once the 7-day window closes, `pending_payout_value` drops to
- *   0 and the paid amount is `total_payout_value` (author share) plus
- *   `curator_payout_value` (curators' share).
+ *   strings. While the 7-day window is open `pending_payout_value` holds the
+ *   estimate and the paid fields are 0; at payout it drops to 0 and the paid
+ *   amount is `total_payout_value` (author share) plus `curator_payout_value`
+ *   (curators' share). So "pending if any, else paid" needs no clock, unlike
+ *   an age check, which a wrong device clock would throw off.
  */
 
 export interface PostPayoutFields {
   /** bridge: total payout in HBD, pending or paid. */
-  payout?: number | string;
+  payout?: number;
   pending_payout_value?: string;
   total_payout_value?: string;
   curator_payout_value?: string;
-  /** Hive timestamp, UTC without a `Z` (e.g. "2025-05-01T12:00:00"). */
-  created?: string;
+  /** bridge: true once the post has paid out. */
+  is_paidout?: boolean;
+  /** condenser: when it pays out; "1969-12-31T23:59:59" once it has. */
+  cashout_time?: string;
 }
-
-/** Hive pays out 7 days after a post is created. */
-export const PAYOUT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** "1.234 HBD" (or a number) → 1.234; anything unparsable → 0. */
 export function parseHbd(value: string | number | undefined | null): number {
@@ -31,25 +31,35 @@ export function parseHbd(value: string | number | undefined | null): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-/**
- * Parse a Hive timestamp as UTC. Hive omits the `Z`, and `new Date()` would
- * otherwise read it as local time, off by the viewer's UTC offset.
- */
-export function parseHiveTime(created: string | undefined): number | null {
-  if (!created) return null;
-  const iso = /[zZ]|[+-]\d\d:?\d\d$/.test(created) ? created : `${created}Z`;
-  const t = Date.parse(iso);
-  return Number.isFinite(t) ? t : null;
+/** Total $ payout: pending while the window is open, author + curators once paid. */
+export function getPostPayout(post: PostPayoutFields): number {
+  if (typeof post.payout === 'number' && Number.isFinite(post.payout)) return post.payout;
+  const pending = parseHbd(post.pending_payout_value);
+  if (pending > 0) return pending;
+  return parseHbd(post.total_payout_value) + parseHbd(post.curator_payout_value);
 }
 
-/** Total $ payout: pending while the window is open, author + curators once paid. */
-export function getPostPayout(post: PostPayoutFields, now: number = Date.now()): number {
-  if (typeof post.payout === 'number' && Number.isFinite(post.payout)) return post.payout;
+/**
+ * The post has paid out, so new votes no longer change its payout. Unknown
+ * (no paid-out marker and nothing paid) counts as still open.
+ */
+export function isPaidOut(post: PostPayoutFields): boolean {
+  if (typeof post.is_paidout === 'boolean') return post.is_paidout;
+  if (post.cashout_time) return post.cashout_time.startsWith('1969');
+  return parseHbd(post.pending_payout_value) === 0 &&
+    parseHbd(post.total_payout_value) + parseHbd(post.curator_payout_value) > 0;
+}
 
-  const pending = parseHbd(post.pending_payout_value);
-  const paid = parseHbd(post.total_payout_value) + parseHbd(post.curator_payout_value);
-  const created = parseHiveTime(post.created);
-  if (created !== null) return now - created >= PAYOUT_WINDOW_MS ? paid : pending;
-  // No timestamp: pending is 0 after payout, so fall back to the paid fields.
-  return pending > 0 ? pending : paid;
+/**
+ * Optimistic payout fields after the viewer votes `voteValue` ($): added to
+ * an open post's payout; a paid-out post keeps what it paid, and its
+ * pending_payout_value (0 by then) is left alone.
+ */
+export function payoutAfterVote(
+  post: PostPayoutFields,
+  voteValue: number
+): { payout: number; pending_payout_value?: string } {
+  if (isPaidOut(post)) return { payout: getPostPayout(post) };
+  const payout = getPostPayout(post) + (Number.isFinite(voteValue) ? voteValue : 0);
+  return { payout, pending_payout_value: `${payout.toFixed(3)} HBD` };
 }

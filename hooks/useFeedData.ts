@@ -80,6 +80,10 @@ export interface Snap {
   // Optional moderation-related fields returned by Hive APIs
   active_votes?: ActiveVote[];
   net_votes?: number;
+  // Condenser payout fields (see utils/payout.ts)
+  pending_payout_value?: string;
+  total_payout_value?: string;
+  curator_payout_value?: string;
   [key: string]: any;
 }
 
