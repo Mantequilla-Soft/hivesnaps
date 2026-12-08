@@ -9,7 +9,7 @@ jest.mock('../HiveClient', () => ({
   getClient: jest.fn(),
 }));
 
-import { fetchMutedList, clearMutedListCache } from '../HiveMuteService';
+import { fetchMutedList, clearMutedListCache, didLastMutedListFetchFail } from '../HiveMuteService';
 import { getClient } from '../HiveClient';
 
 const mockCall = jest.fn();
@@ -72,6 +72,31 @@ describe('fetchMutedList', () => {
     const second = await fetchMutedList('alice');
     expect(Array.from(second)).toEqual(['bob']);
 
+    nowSpy.mockRestore();
+  });
+
+  it('keeps the known mutes when one source fails, and retries instead of caching', async () => {
+    const nowSpy = jest.spyOn(Date, 'now');
+    nowSpy.mockReturnValue(1_000_000);
+    mockCall.mockImplementation(async (_api: string, method: string) =>
+      method === 'list_community_roles' ? [['bob', 'muted']] : [{ name: 'dave' }]
+    );
+    await fetchMutedList('alice');
+
+    // Cache expired; the personal list fails, the community list answers.
+    nowSpy.mockReturnValue(1_000_000 + 25 * 60 * 60 * 1000);
+    mockCall.mockImplementation(async (_api: string, method: string) => {
+      if (method === 'get_follow_list') throw new Error('down');
+      return [['erin', 'muted']];
+    });
+    const partial = await fetchMutedList('alice');
+    expect(Array.from(partial).sort()).toEqual(['bob', 'dave', 'erin']);
+    expect(didLastMutedListFetchFail('alice')).toBe(true);
+
+    // Not cached as fresh: the next call asks the network again.
+    mockCall.mockClear();
+    await fetchMutedList('alice');
+    expect(mockCall).toHaveBeenCalled();
     nowSpy.mockRestore();
   });
 

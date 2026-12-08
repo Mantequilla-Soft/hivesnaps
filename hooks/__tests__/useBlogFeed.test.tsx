@@ -21,7 +21,7 @@ jest.mock('@ecency/render-helper', () => ({
 
 import React from 'react';
 import { act, create } from 'react-test-renderer';
-import { useBlogFeed, UseBlogFeedResult, BlogPost } from '../useBlogFeed';
+import { useBlogFeed, UseBlogFeedResult, UseBlogFeedOptions, BlogPost, SNAPIE_COMMUNITY } from '../useBlogFeed';
 import { getClient } from '../../services/HiveClient';
 import { avatarService } from '../../services/AvatarService';
 import { emitPostVoted, POST_VOTED_TTL_MS } from '../../utils/globalEvents';
@@ -33,9 +33,9 @@ const mockGetAvatarUrl = avatarService.getAvatarUrl as jest.Mock;
 // `container` is mutated in place on every re-render, so callers must read
 // `container.result` fresh after each `act()` (same convention as
 // useWavesFeed.test.tsx).
-function renderUseBlogFeed(): { result: UseBlogFeedResult } {
+function renderUseBlogFeed(options?: UseBlogFeedOptions): { result: UseBlogFeedResult } {
   const container: { result: UseBlogFeedResult } = { result: null as unknown as UseBlogFeedResult };
-  const TestComponent = () => { container.result = useBlogFeed(); return null; };
+  const TestComponent = () => { container.result = useBlogFeed(options); return null; };
   act(() => { create(React.createElement(TestComponent)); });
   return container;
 }
@@ -70,6 +70,23 @@ describe('useBlogFeed', () => {
     now += 10 * POST_VOTED_TTL_MS;
     jest.clearAllMocks();
     mockGetAvatarUrl.mockResolvedValue({ url: 'https://images.hive.blog/u/x/avatar', fromCache: false, source: 'fallback' });
+  });
+
+  it('lists the Snapie community by newest by default', async () => {
+    mockCall.mockResolvedValueOnce([rawBridgePost()]);
+    const hook = renderUseBlogFeed();
+    await act(async () => { await hook.result.fetchPosts(); });
+    expect(mockCall).toHaveBeenCalledWith('bridge', 'get_ranked_posts', expect.objectContaining({ sort: 'created', tag: SNAPIE_COMMUNITY }));
+  });
+
+  it('lists another community and sort when asked, for the first page and the next', async () => {
+    mockCall.mockResolvedValueOnce(Array.from({ length: 20 }, (_, i) => rawBridgePost({ permlink: `p${i}` })));
+    const hook = renderUseBlogFeed({ tag: 'hive-13323', sort: 'trending' });
+    await act(async () => { await hook.result.fetchPosts(); });
+    mockCall.mockResolvedValueOnce([]);
+    await act(async () => { await hook.result.loadMore(); });
+    expect(mockCall).toHaveBeenNthCalledWith(1, 'bridge', 'get_ranked_posts', expect.objectContaining({ sort: 'trending', tag: 'hive-13323' }));
+    expect(mockCall).toHaveBeenNthCalledWith(2, 'bridge', 'get_ranked_posts', expect.objectContaining({ sort: 'trending', tag: 'hive-13323', start_permlink: 'p19' }));
   });
 
   it('carries active_votes through to BlogPost', async () => {

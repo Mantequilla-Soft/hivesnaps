@@ -121,11 +121,17 @@ export async function fetchMutedList(username: string): Promise<Set<string>> {
       const communityMuted = communityResult.status === 'fulfilled' ? communityResult.value : [];
       const personalMuted = personalResult.status === 'fulfilled' ? personalResult.value : [];
 
+      const partial = communityResult.status === 'rejected' || personalResult.status === 'rejected';
+      // One source missing: keep what we knew before as well, so a failed
+      // half can't unhide its mutes, and don't cache the result as fresh
+      // (the next call retries both).
       const accounts = Array.from(
-        new Set([...communityMuted, ...personalMuted].map(a => a.toLowerCase()))
+        new Set([...communityMuted, ...personalMuted, ...(partial ? cached?.accounts ?? [] : [])].map(a => a.toLowerCase()))
       );
 
-      if ((epoch.get(key) ?? 0) === startEpoch) {
+      if (partial) {
+        lastFetchFailed.set(key, true);
+      } else if ((epoch.get(key) ?? 0) === startEpoch) {
         cache.set(key, { accounts, timestamp: Date.now() });
         lastFetchFailed.delete(key);
       }
@@ -145,10 +151,17 @@ export async function fetchMutedList(username: string): Promise<Set<string>> {
   return fetchPromise;
 }
 
-/** True if the most recent fetchMutedList call for `username` failed and
- *  fell back to stale/empty data. See `lastFetchFailed` above. */
+/** True if the most recent fetchMutedList call for `username` failed, or
+ *  half failed, and fell back to stale/empty data. See `lastFetchFailed`. */
 export function didLastMutedListFetchFail(username: string): boolean {
   return lastFetchFailed.get(username.toLowerCase()) ?? false;
+}
+
+/** When `username`'s cached muted list goes stale (and the next
+ *  fetchMutedList refetches), or null if nothing is cached. */
+export function mutedListExpiresAt(username: string): number | null {
+  const cached = cache.get(username.toLowerCase());
+  return cached ? cached.timestamp + CACHE_DURATION_MS : null;
 }
 
 /** Clears the cached muted list for a user, forcing the next

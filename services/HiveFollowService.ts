@@ -11,11 +11,15 @@ import { accountStorageService } from './AccountStorageService';
 export type FollowWhat = [] | ['blog'] | ['ignore'];
 
 /**
- * Broadcast a custom_json under the `follow` id, signed with the stored
- * posting key. Follow, mute and reblog all share this id; the chain tells
- * them apart by the action name in the payload.
+ * Broadcast a posting-authority custom_json under `id`, signed with the
+ * stored posting key. Used for `follow` (follow, mute, reblog) and
+ * `community` (subscribe, unsubscribe).
  */
-async function broadcastFollowOp(account: string, payload: [string, Record<string, unknown>]): Promise<void> {
+export async function broadcastPostingJson(
+  account: string,
+  id: string,
+  payload: [string, Record<string, unknown>]
+): Promise<void> {
   const postingKeyStr = await accountStorageService.getCurrentPostingKey();
   if (!postingKeyStr) {
     throw new Error('No posting key found. Please log in again.');
@@ -26,11 +30,19 @@ async function broadcastFollowOp(account: string, payload: [string, Record<strin
     {
       required_auths: [],
       required_posting_auths: [account],
-      id: 'follow',
+      id,
       json: JSON.stringify(payload),
     },
     postingKey
   );
+}
+
+/**
+ * Follow, mute and reblog all share the `follow` id; the chain tells them
+ * apart by the action name in the payload.
+ */
+function broadcastFollowOp(account: string, payload: [string, Record<string, unknown>]): Promise<void> {
+  return broadcastPostingJson(account, 'follow', payload);
 }
 
 /** Broadcast a `follow` custom_json signed with the stored posting key. */

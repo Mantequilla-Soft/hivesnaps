@@ -109,7 +109,15 @@ export interface UseBlogFeedResult {
   loadMore: () => Promise<void>;
 }
 
-export function useBlogFeed(): UseBlogFeedResult {
+export type BlogFeedSort = 'created' | 'trending' | 'hot';
+
+export interface UseBlogFeedOptions {
+  /** Community (or tag) to list; defaults to the Snapie community. */
+  tag?: string;
+  sort?: BlogFeedSort;
+}
+
+export function useBlogFeed({ tag = SNAPIE_COMMUNITY, sort = 'created' }: UseBlogFeedOptions = {}): UseBlogFeedResult {
   const [posts, setPosts] = useState<BlogPost[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -210,8 +218,8 @@ export function useBlogFeed(): UseBlogFeedResult {
       // bridge.get_ranked_posts is the correct API for community posts — supports
       // cursor pagination with start_author/start_permlink without "Invalid parameters"
       const raw = await client.call('bridge', 'get_ranked_posts', {
-        sort: 'created',
-        tag: SNAPIE_COMMUNITY,
+        sort,
+        tag,
         limit: PAGE_SIZE,
         observer: '',
       }) as RawBlogPost[];
@@ -237,7 +245,7 @@ export function useBlogFeed(): UseBlogFeedResult {
       if (isMountedRef.current) setLoading(false);
       isFetchingRef.current = false;
     }
-  }, [enrichWithAvatars, reconcilePendingVotes]);
+  }, [enrichWithAvatars, reconcilePendingVotes, tag, sort]);
 
   const loadMore = useCallback(async (): Promise<void> => {
     if (isFetchingRef.current || !hasMoreRef.current || !cursorRef.current) return;
@@ -249,8 +257,8 @@ export function useBlogFeed(): UseBlogFeedResult {
       // bridge.get_ranked_posts does NOT include the cursor item in results,
       // so no slice needed and limit stays PAGE_SIZE.
       const raw = await client.call('bridge', 'get_ranked_posts', {
-        sort: 'created',
-        tag: SNAPIE_COMMUNITY,
+        sort,
+        tag,
         limit: PAGE_SIZE,
         start_author: cursorRef.current.author,
         start_permlink: cursorRef.current.permlink,
@@ -275,7 +283,7 @@ export function useBlogFeed(): UseBlogFeedResult {
       if (isMountedRef.current) setLoadingMore(false);
       isFetchingRef.current = false;
     }
-  }, [enrichWithAvatars, reconcilePendingVotes]);
+  }, [enrichWithAvatars, reconcilePendingVotes, tag, sort]);
 
   const refresh = useCallback(async (): Promise<void> => {
     await fetchPosts();
