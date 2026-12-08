@@ -24,7 +24,7 @@ export const JoinCommunityButton: React.FC<Props> = ({ joined, pending, onPress,
     hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
   >
     {pending ? (
-      <ActivityIndicator size="small" color={joined ? spinnerColor : '#fff'} />
+      <ActivityIndicator size="small" color={joined ? spinnerColor : styles.joinText.color} />
     ) : (
       <Text style={[styles.joinText, joined && styles.joinedText]}>{joined ? 'Joined' : 'Join'}</Text>
     )}
