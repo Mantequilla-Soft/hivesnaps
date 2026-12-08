@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  applyEditsToCommunities,
+  applyEditsToJoined,
   fetchCommunities,
   fetchSubscriptions,
   setCommunitySubscription,
   subscribeMembershipChanges,
   type Community,
   type CommunitySubscription,
+  type MembershipEdit,
 } from '../services/communityService';
 
 const SEARCH_DEBOUNCE_MS = 350;
@@ -19,12 +22,16 @@ export interface UseCommunitiesResult {
   setQuery: (query: string) => void;
   /** True while the list doesn't yet reflect `query` (debounce or fetch pending). */
   searching: boolean;
+  /** The query the shown `communities` belong to. */
+  listQuery: string;
   loading: boolean;
   loadingMore: boolean;
   refreshing: boolean;
   error: string | null;
   joinedLoading: boolean;
   joinedError: string | null;
+  /** The first Joined load for this account has finished (success or not). */
+  joinedReady: boolean;
   /** Names with a join/leave broadcast in flight. */
   pending: ReadonlySet<string>;
   isJoined: (name: string) => boolean;
@@ -43,7 +50,6 @@ export function useCommunities(username: string | null): UseCommunitiesResult {
   const [communities, setCommunities] = useState<Community[]>([]);
   const [joined, setJoined] = useState<CommunitySubscription[]>([]);
   const [query, setQuery] = useState('');
-  // The query the current `communities` were fetched for.
   const [listQuery, setListQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -51,13 +57,25 @@ export function useCommunities(username: string | null): UseCommunitiesResult {
   const [error, setError] = useState<string | null>(null);
   const [joinedLoading, setJoinedLoading] = useState(false);
   const [joinedError, setJoinedError] = useState<string | null>(null);
+  const [joinedReady, setJoinedReady] = useState(!username);
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
 
   const requestRef = useRef(0);
+  const joinedRequestRef = useRef(0);
+  const cursorRef = useRef<string | null>(null);
   const hasMoreRef = useRef(true);
   const loadingMoreRef = useRef(false);
   const mountedRef = useRef(true);
   const pendingRef = useRef(new Set<string>());
+  const usernameRef = useRef(username);
+  usernameRef.current = username;
+
+  // Join/leave edits for this account, numbered in order, so a read that
+  // started before an edit can have it re-applied to its response.
+  const editsRef = useRef<{ seq: number; edit: MembershipEdit }[]>([]);
+  const editSeqRef = useRef(0);
+  const editsSince = (seq: number): MembershipEdit[] =>
+    editsRef.current.filter(e => e.seq > seq).map(e => e.edit);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -69,18 +87,22 @@ export function useCommunities(username: string | null): UseCommunitiesResult {
   const loadFirstPage = useCallback(
     async (mode: 'initial' | 'refresh') => {
       const request = ++requestRef.current;
+      const editSeq = editSeqRef.current;
       if (mode === 'refresh') setRefreshing(true);
       else setLoading(true);
       setError(null);
       try {
         const page = await fetchCommunities({ observer: username, query });
         if (!mountedRef.current || request !== requestRef.current) return;
-        setCommunities(page.communities);
+        setCommunities(applyEditsToCommunities(page.communities, editsSince(editSeq)));
         setListQuery(query);
+        cursorRef.current = page.cursor;
         hasMoreRef.current = page.hasMore;
       } catch (err) {
         console.warn('[useCommunities] list failed:', err);
-        if (mountedRef.current && request === requestRef.current) setError('Couldn’t load communities.');
+        if (mountedRef.current && request === requestRef.current) {
+          setError(query.trim() ? 'Couldn’t search communities.' : 'Couldn’t load communities.');
+        }
       } finally {
         if (mountedRef.current && request === requestRef.current) {
           setLoading(false);
@@ -91,21 +113,46 @@ export function useCommunities(username: string | null): UseCommunitiesResult {
     [username, query]
   );
 
-  const loadJoined = useCallback(async () => {
-    if (!username) {
-      setJoined([]);
+  // A different account sees a different Joined list and membership flags:
+  // drop the old account's before loading anything for the new one.
+  const firstAccountRef = useRef(true);
+  useEffect(() => {
+    if (firstAccountRef.current) {
+      firstAccountRef.current = false;
       return;
     }
+    joinedRequestRef.current++;
+    editsRef.current = [];
+    setJoined([]);
+    setJoinedError(null);
+    setJoinedReady(!username);
+  }, [username]);
+
+  const loadJoined = useCallback(async () => {
+    const request = ++joinedRequestRef.current;
+    const account = username;
+    if (!account) {
+      setJoined([]);
+      setJoinedLoading(false);
+      setJoinedReady(true);
+      return;
+    }
+    const editSeq = editSeqRef.current;
     setJoinedLoading(true);
     setJoinedError(null);
+    // Only the latest request for the current account may touch state.
+    const current = () => mountedRef.current && request === joinedRequestRef.current && usernameRef.current === account;
     try {
-      const list = await fetchSubscriptions(username);
-      if (mountedRef.current) setJoined(list);
+      const list = await fetchSubscriptions(account);
+      if (current()) setJoined(applyEditsToJoined(list, editsSince(editSeq)));
     } catch (err) {
       console.warn('[useCommunities] subscriptions failed:', err);
-      if (mountedRef.current) setJoinedError('Couldn’t load your communities.');
+      if (current()) setJoinedError('Couldn’t load your communities.');
     } finally {
-      if (mountedRef.current) setJoinedLoading(false);
+      if (current()) {
+        setJoinedLoading(false);
+        setJoinedReady(true);
+      }
     }
   }, [username]);
 
@@ -126,18 +173,20 @@ export function useCommunities(username: string | null): UseCommunitiesResult {
   }, [loadJoined]);
 
   const loadMore = useCallback(async () => {
-    if (loadingMoreRef.current || !hasMoreRef.current || loading || communities.length === 0) return;
+    if (loadingMoreRef.current || !hasMoreRef.current || loading || !cursorRef.current) return;
     loadingMoreRef.current = true;
     setLoadingMore(true);
     const request = requestRef.current;
+    const editSeq = editSeqRef.current;
     try {
-      const last = communities[communities.length - 1].name;
-      const page = await fetchCommunities({ observer: username, query, last });
+      const page = await fetchCommunities({ observer: username, query, last: cursorRef.current });
       if (!mountedRef.current || request !== requestRef.current) return;
+      const fresh = applyEditsToCommunities(page.communities, editsSince(editSeq));
       setCommunities(prev => {
         const seen = new Set(prev.map(c => c.name));
-        return [...prev, ...page.communities.filter(c => !seen.has(c.name))];
+        return [...prev, ...fresh.filter(c => !seen.has(c.name))];
       });
+      cursorRef.current = page.cursor;
       hasMoreRef.current = page.hasMore;
     } catch (err) {
       console.warn('[useCommunities] load more failed:', err);
@@ -145,34 +194,22 @@ export function useCommunities(username: string | null): UseCommunitiesResult {
       loadingMoreRef.current = false;
       if (mountedRef.current) setLoadingMore(false);
     }
-  }, [communities, loading, username, query]);
+  }, [loading, username, query]);
 
   const refresh = useCallback(async () => {
     await Promise.all([loadFirstPage('refresh'), loadJoined()]);
   }, [loadFirstPage, loadJoined]);
 
-  // Apply a membership change to both lists.
-  const applyChange = useCallback((name: string, title: string, subscribed: boolean) => {
-    setCommunities(prev =>
-      prev.map(c =>
-        c.name !== name || c.subscribed === subscribed
-          ? c
-          : { ...c, subscribed, subscribers: Math.max(0, c.subscribers + (subscribed ? 1 : -1)) }
-      )
-    );
-    setJoined(prev => {
-      const without = prev.filter(s => s.name !== name);
-      return subscribed ? [{ name, title, role: 'member' }, ...without] : without;
-    });
-  }, []);
-
   useEffect(
     () =>
       subscribeMembershipChanges(change => {
-        if (!mountedRef.current || change.account !== username) return;
-        applyChange(change.community, change.title, change.subscribed);
+        if (!mountedRef.current || change.account !== usernameRef.current) return;
+        const edit: MembershipEdit = { community: change.community, title: change.title, subscribed: change.subscribed };
+        editsRef.current.push({ seq: ++editSeqRef.current, edit });
+        setCommunities(prev => applyEditsToCommunities(prev, [edit]));
+        setJoined(prev => applyEditsToJoined(prev, [edit]));
       }),
-    [username, applyChange]
+    []
   );
 
   // Both lists carry membership (the explore list via its observer context),
@@ -209,12 +246,14 @@ export function useCommunities(username: string | null): UseCommunitiesResult {
     query,
     setQuery,
     searching: query.trim() !== listQuery.trim(),
+    listQuery,
     loading,
     loadingMore,
     refreshing,
     error,
     joinedLoading,
     joinedError,
+    joinedReady,
     pending,
     isJoined,
     toggleMembership,

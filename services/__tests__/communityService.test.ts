@@ -2,6 +2,8 @@ jest.mock('../HiveClient', () => ({ getClient: jest.fn() }));
 jest.mock('../HiveFollowService', () => ({ broadcastPostingJson: jest.fn() }));
 
 import {
+  applyEditsToCommunities,
+  applyEditsToJoined,
   fetchCommunities,
   fetchCommunity,
   fetchSubscriptions,
@@ -43,13 +45,39 @@ it('lists ranked communities with paging, search and observer, leaving NSFW ones
   expect(page.communities.map(c => c.name)).toEqual(['hive-1']);
   // A full page (NSFW included) means there may be more.
   expect(page.hasMore).toBe(true);
+  // The cursor is the last raw row, even though it was hidden.
+  expect(page.cursor).toBe('hive-2');
+});
+
+it('a page of only NSFW communities still advances the cursor', async () => {
+  mockCall.mockResolvedValueOnce([raw('hive-8', { is_nsfw: true }), raw('hive-9', { is_nsfw: true })]);
+  const page = await fetchCommunities({ limit: 2 });
+  expect(page).toEqual({ communities: [], hasMore: true, cursor: 'hive-9' });
+});
+
+it('re-applies newer join/leave edits onto fetched lists', () => {
+  const joined = [{ name: 'hive-1', title: 'One', role: 'admin' }, { name: 'hive-2', title: 'Two', role: 'member' }];
+  expect(
+    applyEditsToJoined(joined, [
+      { community: 'hive-2', title: 'Two', subscribed: false },
+      { community: 'hive-3', title: 'Three', subscribed: true },
+      { community: 'hive-1', title: 'One', subscribed: true }, // already joined: keeps its role
+    ])
+  ).toEqual([{ name: 'hive-1', title: 'One', role: 'admin' }, { name: 'hive-3', title: 'Three', role: 'member' }]);
+
+  const list = [
+    { name: 'hive-1', title: 'One', about: '', description: '', rules: '', subscribers: 5, numAuthors: 0, isNsfw: false, subscribed: false, role: 'guest' },
+  ];
+  expect(applyEditsToCommunities(list, [{ community: 'hive-1', title: 'One', subscribed: true }])[0]).toMatchObject({ subscribed: true, subscribers: 6 });
+  // Same state: no double counting.
+  expect(applyEditsToCommunities(list, [{ community: 'hive-1', title: 'One', subscribed: false }])[0]).toBe(list[0]);
 });
 
 it('sends no observer, last or query when not given', async () => {
   mockCall.mockResolvedValueOnce(null);
   const page = await fetchCommunities({ observer: null, query: '   ' });
   expect(mockCall).toHaveBeenCalledWith('bridge', 'list_communities', { limit: 20, sort: 'rank' });
-  expect(page).toEqual({ communities: [], hasMore: false });
+  expect(page).toEqual({ communities: [], hasMore: false, cursor: null });
 });
 
 it('parses one community with the observer membership, falling back to the name for a blank title', async () => {

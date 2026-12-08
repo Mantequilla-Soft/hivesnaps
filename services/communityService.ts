@@ -70,7 +70,7 @@ export function parseCommunity(raw: RawCommunity): Community {
 
 /**
  * One page of communities ranked by activity, optionally filtered by a
- * search query. `last` is the name of the previous page's final community.
+ * search query. Pass the previous page's `cursor` as `last`.
  * NSFW communities are left out of the list (they stay reachable by link).
  */
 export async function fetchCommunities(options: {
@@ -78,7 +78,7 @@ export async function fetchCommunities(options: {
   query?: string;
   last?: string;
   limit?: number;
-}): Promise<{ communities: Community[]; hasMore: boolean }> {
+}): Promise<{ communities: Community[]; hasMore: boolean; cursor: string | null }> {
   const limit = options.limit ?? COMMUNITY_PAGE_SIZE;
   const params: Record<string, unknown> = { limit, sort: 'rank' };
   if (options.observer) params.observer = options.observer;
@@ -91,6 +91,9 @@ export async function fetchCommunities(options: {
   return {
     communities: list.map(parseCommunity).filter(c => !c.isNsfw),
     hasMore: list.length === limit,
+    // The next page starts after the last row the API returned, hidden or
+    // not, so a page of only NSFW communities can't stall paging.
+    cursor: list.length > 0 ? list[list.length - 1].name : null,
   };
 }
 
@@ -162,4 +165,43 @@ export async function setCommunitySubscription(
       console.error('[communityService] membership listener error', err);
     }
   }
+}
+
+// --- Reconciling reads with newer membership changes -----------------------
+// A list fetched before a join/leave landed still shows the old membership.
+// Screens keep the changes made since a read started and fold them back
+// onto its response, so a late response can't undo a successful join/leave.
+
+export interface MembershipEdit {
+  community: string;
+  title: string;
+  subscribed: boolean;
+}
+
+/** Add or remove communities in a Joined list per the given edits, in order. */
+export function applyEditsToJoined(list: CommunitySubscription[], edits: Iterable<MembershipEdit>): CommunitySubscription[] {
+  let next = list;
+  for (const edit of edits) {
+    const without = next.filter(s => s.name !== edit.community);
+    if (edit.subscribed) {
+      const existing = next.find(s => s.name === edit.community);
+      next = [existing ?? { name: edit.community, title: edit.title, role: 'member' }, ...without];
+    } else {
+      next = without;
+    }
+  }
+  return next;
+}
+
+/** Set `subscribed` (and nudge the member count) per the given edits. */
+export function applyEditsToCommunities(list: Community[], edits: Iterable<MembershipEdit>): Community[] {
+  let next = list;
+  for (const edit of edits) {
+    next = next.map(c =>
+      c.name !== edit.community || c.subscribed === edit.subscribed
+        ? c
+        : { ...c, subscribed: edit.subscribed, subscribers: Math.max(0, c.subscribers + (edit.subscribed ? 1 : -1)) }
+    );
+  }
+  return next;
 }

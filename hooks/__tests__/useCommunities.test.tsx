@@ -30,6 +30,11 @@ function mockBridge(handlers: { list?: () => unknown; subs?: () => unknown }) {
 
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
+const mounted: ReactTestRenderer[] = [];
+afterEach(() => {
+  act(() => { mounted.splice(0).forEach(r => r.unmount()); });
+});
+
 function render(username: string | null) {
   const container: { result: UseCommunitiesResult; renderer: ReactTestRenderer } = {
     result: null as unknown as UseCommunitiesResult,
@@ -37,6 +42,7 @@ function render(username: string | null) {
   };
   const TestComponent = () => { container.result = useCommunities(username); return null; };
   act(() => { container.renderer = create(React.createElement(TestComponent)); });
+  mounted.push(container.renderer);
   return container;
 }
 
@@ -130,4 +136,91 @@ it('debounces search and refuses to join when signed out', async () => {
   // No subscriptions call without an account.
   expect(mockCall.mock.calls.some(c => c[1] === 'list_all_subscriptions')).toBe(false);
   await expect(hook.result.toggleMembership({ name: 'hive-1', title: 'T' })).rejects.toThrow('Log in');
+});
+
+it('pages past a page that was all NSFW', async () => {
+  const nsfw = Array.from({ length: 20 }, (_, i) => ({ ...community(`hive-n${i}`), is_nsfw: true }));
+  let page = 0;
+  mockBridge({ list: () => (page++ === 0 ? nsfw : [community('hive-ok')]), subs: () => [] });
+  const hook = render(null);
+  await flush();
+  expect(hook.result.communities).toEqual([]);
+  await act(async () => { await hook.result.loadMore(); });
+  expect(mockCall).toHaveBeenLastCalledWith('bridge', 'list_communities', expect.objectContaining({ last: 'hive-n19' }));
+  expect(hook.result.communities.map(c => c.name)).toEqual(['hive-ok']);
+});
+
+it('a subscriptions read that started before a leave does not bring it back', async () => {
+  let resolveSubs!: (rows: unknown) => void;
+  let subsCalls = 0;
+  mockCall.mockImplementation((_api: string, method: string) => {
+    if (method === 'list_communities') return Promise.resolve([community('hive-1', true)]);
+    if (method === 'list_all_subscriptions') {
+      subsCalls++;
+      if (subsCalls === 1) return Promise.resolve([['hive-1', 'One', 'member', '']]);
+      return new Promise(r => { resolveSubs = r; });
+    }
+    return Promise.reject(new Error(method));
+  });
+  const hook = render('me');
+  await flush();
+  expect(hook.result.isJoined('hive-1')).toBe(true);
+
+  // Refresh starts (subscriptions read in flight), then the user leaves.
+  let refreshDone!: Promise<void>;
+  act(() => { refreshDone = hook.result.refresh(); });
+  await act(async () => { await hook.result.toggleMembership({ name: 'hive-1', title: 'One' }); });
+  expect(hook.result.isJoined('hive-1')).toBe(false);
+
+  // The stale read (still listing hive-1) lands afterwards.
+  await act(async () => { resolveSubs([['hive-1', 'One', 'member', '']]); await refreshDone; });
+  expect(hook.result.joined).toEqual([]);
+  expect(hook.result.isJoined('hive-1')).toBe(false);
+});
+
+it('switching accounts drops the old Joined list and ignores its late response', async () => {
+  let resolveOld!: (rows: unknown) => void;
+  mockCall.mockImplementation((_api: string, method: string, params: { account?: string }) => {
+    if (method === 'list_communities') return Promise.resolve([]);
+    if (method === 'list_all_subscriptions') {
+      if (params.account === 'alice') return new Promise(r => { resolveOld = r; });
+      return Promise.reject(new Error('down'));
+    }
+    return Promise.reject(new Error(method));
+  });
+  const container: { result: UseCommunitiesResult } = { result: null as unknown as UseCommunitiesResult };
+  const TestComponent = ({ user }: { user: string }) => { container.result = useCommunities(user); return null; };
+  let renderer!: ReactTestRenderer;
+  act(() => { renderer = create(React.createElement(TestComponent, { user: 'alice' })); });
+  mounted.push(renderer);
+  await flush();
+  expect(container.result.joinedReady).toBe(false);
+
+  act(() => { renderer.update(React.createElement(TestComponent, { user: 'bob' })); });
+  await flush();
+  // Bob's own read failed: no list, an error, and ready to pick a tab.
+  expect(container.result.joined).toEqual([]);
+  expect(container.result.joinedError).toBeTruthy();
+  expect(container.result.joinedReady).toBe(true);
+
+  // Alice's read finally resolves: must not show up for Bob.
+  await act(async () => { resolveOld([['hive-1', 'One', 'admin', '']]); await Promise.resolve(); });
+  expect(container.result.joined).toEqual([]);
+  expect(container.result.isJoined('hive-1')).toBe(false);
+});
+
+it('keeps old results visible but reports a failed search', async () => {
+  jest.useFakeTimers();
+  let call = 0;
+  mockCall.mockImplementation((_api: string, method: string) => {
+    if (method !== 'list_communities') return Promise.resolve([]);
+    return call++ === 0 ? Promise.resolve([community('hive-1')]) : Promise.reject(new Error('down'));
+  });
+  const hook = render(null);
+  await act(async () => { await Promise.resolve(); });
+  act(() => { hook.result.setQuery('photo'); });
+  await act(async () => { jest.advanceTimersByTime(400); await Promise.resolve(); await Promise.resolve(); });
+  expect(hook.result.communities.map(c => c.name)).toEqual(['hive-1']);
+  expect(hook.result.error).toBe('Couldn’t search communities.');
+  expect(hook.result.listQuery).toBe('');
 });

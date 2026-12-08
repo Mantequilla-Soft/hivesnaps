@@ -1,23 +1,15 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FontAwesome } from '@expo/vector-icons';
 import { Image as ExpoImage } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useContentFilter } from '@snapie/content-filter/react';
 import { useTheme } from '../../hooks/useTheme';
-import { useAuth, useMutedList } from '../../store/context';
-import { useBlogFeed, type BlogFeedSort, type BlogPost } from '../../hooks/useBlogFeed';
-import {
-  communityAvatarUrl,
-  fetchCommunity,
-  formatMemberCount,
-  isCommunityName,
-  setCommunitySubscription,
-  subscribeMembershipChanges,
-  type Community,
-} from '../../services/communityService';
-import { contentFilterStore } from '../../services/contentFilter';
+import { useAuth } from '../../store/context';
+import type { BlogFeedSort, BlogPost } from '../../hooks/useBlogFeed';
+import { useCommunity } from '../../hooks/useCommunity';
+import { useCommunityFeed } from '../../hooks/useCommunityFeed';
+import { communityAvatarUrl, formatMemberCount, type Community } from '../../services/communityService';
 import { hasUserVoted } from '../../utils/votes';
 import { createCommunitiesScreenStyles } from '../../styles/CommunitiesScreenStyles';
 import { BlogCard } from '../components/BlogCard';
@@ -44,70 +36,22 @@ const CommunityScreen = (): React.JSX.Element => {
   const { name } = useLocalSearchParams<{ name: string }>();
   const { currentUsername } = useAuth();
 
-  const [community, setCommunity] = useState<Community | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [joinPending, setJoinPending] = useState(false);
-  const [sort, setSort] = useState<BlogFeedSort>('created');
-  const requestRef = useRef(0);
-
-  const valid = isCommunityName(name);
-
-  const load = useCallback(async () => {
-    if (!valid) {
-      setLoading(false);
-      setError('This community link isn’t valid.');
-      return;
-    }
-    const request = ++requestRef.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await fetchCommunity(name, currentUsername);
-      if (request !== requestRef.current) return;
-      if (result) setCommunity(result);
-      else setError('This community doesn’t exist.');
-    } catch (err) {
-      console.warn('[CommunityScreen] load failed:', err);
-      if (request === requestRef.current) setError('Couldn’t load this community.');
-    } finally {
-      if (request === requestRef.current) setLoading(false);
-    }
-  }, [valid, name, currentUsername]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  // Keep the button right when membership changes on another screen.
-  useEffect(
-    () =>
-      subscribeMembershipChanges(change => {
-        if (change.account !== currentUsername || change.community !== name) return;
-        setCommunity(prev =>
-          prev && prev.subscribed !== change.subscribed
-            ? { ...prev, subscribed: change.subscribed, subscribers: Math.max(0, prev.subscribers + (change.subscribed ? 1 : -1)) }
-            : prev
-        );
-      }),
-    [currentUsername, name]
+  const { community, loading, error, valid, joinPending, reload, toggleJoin: toggleMembership } = useCommunity(
+    name,
+    currentUsername ?? null
   );
+  const [sort, setSort] = useState<BlogFeedSort>('created');
 
-  const toggleJoin = useCallback(async () => {
-    if (!community || !currentUsername || joinPending) return;
-    setJoinPending(true);
-    try {
-      await setCommunitySubscription(currentUsername, community, !community.subscribed);
-    } catch (err) {
+  const toggleJoin = useCallback(() => {
+    if (!community) return;
+    toggleMembership().catch(err => {
       console.warn('[CommunityScreen] join/leave failed:', err);
       Alert.alert(
         community.subscribed ? 'Couldn’t leave' : 'Couldn’t join',
         err instanceof Error && err.message ? err.message : 'Please try again.'
       );
-    } finally {
-      setJoinPending(false);
-    }
-  }, [community, currentUsername, joinPending]);
+    });
+  }, [community, toggleMembership]);
 
   const header = community ? (
     <CommunityHero
@@ -137,7 +81,7 @@ const CommunityScreen = (): React.JSX.Element => {
       {loading && !community ? (
         <ActivityIndicator style={styles.status} color={theme.icon} />
       ) : !community ? (
-        <TouchableOpacity onPress={load} style={styles.status} accessibilityRole="button" disabled={!valid}>
+        <TouchableOpacity onPress={reload} style={styles.status} accessibilityRole="button" disabled={!valid}>
           <Text style={styles.message}>
             {error ?? 'Couldn’t load this community.'}
             {valid ? <Text style={styles.retryText}> Retry</Text> : null}
@@ -154,7 +98,7 @@ const CommunityScreen = (): React.JSX.Element => {
           styles={styles}
           spinnerColor={theme.icon}
           currentUsername={currentUsername ?? null}
-          onRefreshCommunity={load}
+          onRefreshCommunity={reload}
         />
       )}
     </SafeAreaView>
@@ -239,31 +183,11 @@ interface FeedProps {
 
 const CommunityFeed: React.FC<FeedProps> = ({ tag, sort, header, styles, spinnerColor, currentUsername, onRefreshCommunity }) => {
   const router = useRouter();
-  const { posts, loading, loadingMore, error, loadMoreError, fetchPosts, refresh, loadMore } = useBlogFeed({ tag, sort });
-  const [refreshing, setRefreshing] = useState(false);
-  // useBlogFeed starts with loading=false; without this the first frame of
-  // every sort would flash "No posts here yet" before the fetch begins.
-  const [fetchedOnce, setFetchedOnce] = useState(false);
-
-  useEffect(() => {
-    void fetchPosts().finally(() => setFetchedOnce(true));
-  }, [fetchPosts]);
-
-  // Same hide rule as the home feed: muted authors and content filters.
-  const { mutedList } = useMutedList(currentUsername ?? '');
-  const { filter: isFilteredOut } = useContentFilter(contentFilterStore);
-  const visiblePosts = useMemo(
-    () => posts.filter(p => !mutedList?.includes(p.author) && !isFilteredOut(p)),
-    [posts, mutedList, isFilteredOut]
-  );
+  const { posts, allHidden, loading, loadingMore, error, loadMoreError, refreshing, retry, refresh, loadMore } =
+    useCommunityFeed(tag, sort, currentUsername);
 
   const handleRefresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      await Promise.all([refresh(), onRefreshCommunity()]);
-    } finally {
-      setRefreshing(false);
-    }
+    await Promise.all([refresh(), onRefreshCommunity()]);
   }, [refresh, onRefreshCommunity]);
 
   const renderItem = useCallback(
@@ -280,7 +204,7 @@ const CommunityFeed: React.FC<FeedProps> = ({ tag, sort, header, styles, spinner
 
   return (
     <FlatList
-      data={visiblePosts}
+      data={posts}
       keyExtractor={item => `${item.author}-${item.permlink}`}
       renderItem={renderItem}
       ListHeaderComponent={
@@ -290,15 +214,15 @@ const CommunityFeed: React.FC<FeedProps> = ({ tag, sort, header, styles, spinner
         </>
       }
       ListEmptyComponent={
-        loading || !fetchedOnce ? (
+        loading ? (
           <ActivityIndicator style={styles.status} color={spinnerColor} />
         ) : error ? (
-          <TouchableOpacity onPress={fetchPosts} accessibilityRole="button">
+          <TouchableOpacity onPress={retry} accessibilityRole="button">
             <Text style={[styles.message, styles.errorMessage]}>
               Couldn’t load posts. <Text style={styles.retryText}>Retry</Text>
             </Text>
           </TouchableOpacity>
-        ) : posts.length > 0 ? (
+        ) : allHidden ? (
           <Text style={styles.message}>These posts are hidden by your mutes or content filters.</Text>
         ) : (
           <Text style={styles.message}>No posts here yet.</Text>

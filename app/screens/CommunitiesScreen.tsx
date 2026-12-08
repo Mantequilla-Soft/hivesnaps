@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -37,12 +37,14 @@ const CommunitiesScreen = (): React.JSX.Element => {
     query,
     setQuery,
     searching,
+    listQuery,
     loading,
     loadingMore,
     refreshing,
     error,
     joinedLoading,
     joinedError,
+    joinedReady,
     pending,
     isJoined,
     toggleMembership,
@@ -50,15 +52,19 @@ const CommunitiesScreen = (): React.JSX.Element => {
     refresh,
   } = useCommunities(currentUsername ?? null);
 
-  // Open on Joined only for someone who has joined something.
+  // Pick the opening tab once, after the first Joined load: Joined for
+  // someone who has joined something, else Explore. Joining from Explore
+  // later must not yank the user over to Joined.
   const [tab, setTab] = useState<Tab>('explore');
-  const [tabChosen, setTabChosen] = useState(false);
+  const tabDecidedRef = useRef(false);
   useEffect(() => {
-    if (!tabChosen && joined.length > 0) setTab('joined');
-  }, [joined.length, tabChosen]);
+    if (tabDecidedRef.current || !joinedReady) return;
+    tabDecidedRef.current = true;
+    if (joined.length > 0) setTab('joined');
+  }, [joinedReady, joined.length]);
 
   const chooseTab = (next: Tab) => {
-    setTabChosen(true);
+    tabDecidedRef.current = true;
     setTab(next);
   };
 
@@ -206,6 +212,21 @@ const CommunitiesScreen = (): React.JSX.Element => {
               keyExtractor={item => item.name}
               renderItem={renderExplore}
               refreshControl={refreshControl}
+              ListHeaderComponent={
+                error ? (
+                  <TouchableOpacity onPress={refresh} accessibilityRole="button">
+                    <Text style={[styles.message, styles.errorMessage]}>
+                      {error}
+                      {listQuery.trim()
+                        ? ` Showing results for “${listQuery.trim()}”.`
+                        : query.trim()
+                          ? ' Showing all communities.'
+                          : ''}{' '}
+                      <Text style={styles.retryText}>Retry</Text>
+                    </Text>
+                  </TouchableOpacity>
+                ) : null
+              }
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
               onEndReached={loadMore}
