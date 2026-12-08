@@ -23,7 +23,10 @@ export interface UseCommunityResult {
  * One community and the viewer's membership in it. A join/leave that lands
  * while a fetch is in flight wins over that fetch's (older) membership.
  */
-export function useCommunity(name: string | undefined, username: string | null): UseCommunityResult {
+export function useCommunity(
+  name: string | undefined,
+  username: string | null
+): UseCommunityResult {
   const [community, setCommunity] = useState<Community | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +35,8 @@ export function useCommunity(name: string | undefined, username: string | null):
   const mountedRef = useRef(true);
   // Bumped on every membership change for this community and account.
   const membershipRevRef = useRef(0);
+  // The latest of those changes, for a first load that lands after it.
+  const latestChangeRef = useRef<boolean | null>(null);
   const joinPendingRef = useRef(false);
 
   const valid = isCommunityName(name);
@@ -60,17 +65,33 @@ export function useCommunity(name: string | undefined, username: string | null):
         setError('This community doesn’t exist.');
         return;
       }
-      setCommunity(prev =>
+      setCommunity(prev => {
         // Membership changed after this read started: keep the newer state.
-        prev && membershipRevRef.current !== rev
-          ? { ...result, subscribed: prev.subscribed, subscribers: prev.subscribers, role: prev.role }
-          : result
-      );
+        if (membershipRevRef.current === rev) return result;
+        if (prev)
+          return {
+            ...result,
+            subscribed: prev.subscribed,
+            subscribers: prev.subscribers,
+            role: prev.role,
+          };
+        // Nothing shown yet (first load): apply the latest change to the result.
+        const latest = latestChangeRef.current;
+        return latest === null || latest === result.subscribed
+          ? result
+          : {
+              ...result,
+              subscribed: latest,
+              subscribers: Math.max(0, result.subscribers + (latest ? 1 : -1)),
+            };
+      });
     } catch (err) {
       console.warn('[useCommunity] load failed:', err);
-      if (mountedRef.current && request === requestRef.current) setError('Couldn’t load this community.');
+      if (mountedRef.current && request === requestRef.current)
+        setError('Couldn’t load this community.');
     } finally {
-      if (mountedRef.current && request === requestRef.current) setLoading(false);
+      if (mountedRef.current && request === requestRef.current)
+        setLoading(false);
     }
   }, [valid, name, username]);
 
@@ -78,23 +99,31 @@ export function useCommunity(name: string | undefined, username: string | null):
     void reload();
   }, [reload]);
 
-  useEffect(
-    () =>
-      subscribeMembershipChanges(change => {
-        if (!mountedRef.current || change.account !== username || change.community !== name) return;
-        membershipRevRef.current++;
-        setCommunity(prev =>
-          prev && prev.subscribed !== change.subscribed
-            ? {
-                ...prev,
-                subscribed: change.subscribed,
-                subscribers: Math.max(0, prev.subscribers + (change.subscribed ? 1 : -1)),
-              }
-            : prev
-        );
-      }),
-    [username, name]
-  );
+  useEffect(() => {
+    latestChangeRef.current = null;
+    return subscribeMembershipChanges(change => {
+      if (
+        !mountedRef.current ||
+        change.account !== username ||
+        change.community !== name
+      )
+        return;
+      membershipRevRef.current++;
+      latestChangeRef.current = change.subscribed;
+      setCommunity(prev =>
+        prev && prev.subscribed !== change.subscribed
+          ? {
+              ...prev,
+              subscribed: change.subscribed,
+              subscribers: Math.max(
+                0,
+                prev.subscribers + (change.subscribed ? 1 : -1)
+              ),
+            }
+          : prev
+      );
+    });
+  }, [username, name]);
 
   const toggleJoin = useCallback(async () => {
     if (!community || !username || joinPendingRef.current) return;
@@ -102,7 +131,11 @@ export function useCommunity(name: string | undefined, username: string | null):
     setJoinPending(true);
     try {
       // Success is applied through subscribeMembershipChanges above.
-      await setCommunitySubscription(username, community, !community.subscribed);
+      await setCommunitySubscription(
+        username,
+        community,
+        !community.subscribed
+      );
     } finally {
       joinPendingRef.current = false;
       if (mountedRef.current) setJoinPending(false);

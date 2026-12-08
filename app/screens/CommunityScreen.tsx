@@ -183,7 +183,7 @@ interface FeedProps {
 
 const CommunityFeed: React.FC<FeedProps> = ({ tag, sort, header, styles, spinnerColor, currentUsername, onRefreshCommunity }) => {
   const router = useRouter();
-  const { posts, allHidden, loading, loadingMore, error, loadMoreError, refreshing, retry, refresh, loadMore } =
+  const { posts, allHidden, loading, loadingMore, error, muteError, loadMoreError, refreshing, retry, refresh, loadMore } =
     useCommunityFeed(tag, sort, currentUsername);
 
   const handleRefresh = useCallback(async () => {
@@ -216,10 +216,11 @@ const CommunityFeed: React.FC<FeedProps> = ({ tag, sort, header, styles, spinner
       ListEmptyComponent={
         loading ? (
           <ActivityIndicator style={styles.status} color={spinnerColor} />
-        ) : error ? (
+        ) : error || muteError ? (
           <TouchableOpacity onPress={retry} accessibilityRole="button">
             <Text style={[styles.message, styles.errorMessage]}>
-              Couldn’t load posts. <Text style={styles.retryText}>Retry</Text>
+              {error ? 'Couldn’t load posts.' : `${muteError} Posts stay hidden until it loads.`}{' '}
+              <Text style={styles.retryText}>Retry</Text>
             </Text>
           </TouchableOpacity>
         ) : allHidden ? (

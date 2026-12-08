@@ -49,10 +49,28 @@ it('lists ranked communities with paging, search and observer, leaving NSFW ones
   expect(page.cursor).toBe('hive-2');
 });
 
-it('a page of only NSFW communities still advances the cursor', async () => {
-  mockCall.mockResolvedValueOnce([raw('hive-8', { is_nsfw: true }), raw('hive-9', { is_nsfw: true })]);
+it('skips pages of only NSFW communities so the list always grows or ends', async () => {
+  mockCall
+    .mockResolvedValueOnce([raw('hive-8', { is_nsfw: true }), raw('hive-9', { is_nsfw: true })])
+    .mockResolvedValueOnce([raw('hive-10', { is_nsfw: true }), raw('hive-11')]);
+  const page = await fetchCommunities({ limit: 2, last: 'hive-7' });
+  expect(mockCall).toHaveBeenNthCalledWith(1, 'bridge', 'list_communities', { limit: 2, sort: 'rank', last: 'hive-7' });
+  expect(mockCall).toHaveBeenNthCalledWith(2, 'bridge', 'list_communities', { limit: 2, sort: 'rank', last: 'hive-9' });
+  expect(page.communities.map(c => c.name)).toEqual(['hive-11']);
+  expect(page).toMatchObject({ hasMore: true, cursor: 'hive-11' });
+});
+
+it('stops skipping at the end of the list, or after a few hidden pages', async () => {
+  mockCall.mockResolvedValueOnce([raw('hive-8', { is_nsfw: true })]);
+  expect(await fetchCommunities({ limit: 2 })).toEqual({ communities: [], hasMore: false, cursor: 'hive-8' });
+
+  mockCall.mockReset();
+  let n = 0;
+  mockCall.mockImplementation(async () => [raw(`hive-${++n}`, { is_nsfw: true }), raw(`hive-${++n}`, { is_nsfw: true })]);
   const page = await fetchCommunities({ limit: 2 });
-  expect(page).toEqual({ communities: [], hasMore: true, cursor: 'hive-9' });
+  expect(mockCall).toHaveBeenCalledTimes(5);
+  // Still pageable from where it stopped.
+  expect(page).toEqual({ communities: [], hasMore: true, cursor: 'hive-10' });
 });
 
 it('re-applies newer join/leave edits onto fetched lists', () => {

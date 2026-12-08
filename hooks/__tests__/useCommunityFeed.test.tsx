@@ -1,7 +1,7 @@
 jest.mock('../../services/HiveClient', () => ({ getClient: jest.fn() }));
 jest.mock('../../services/AvatarService', () => ({ avatarService: { getAvatarUrl: jest.fn(async () => ({ url: 'a' })) } }));
 jest.mock('@ecency/render-helper', () => ({ catchPostImage: jest.fn(() => null) }));
-jest.mock('../../services/HiveMuteService', () => ({ fetchMutedList: jest.fn() }));
+jest.mock('../../services/HiveMuteService', () => ({ fetchMutedList: jest.fn(), didLastMutedListFetchFail: jest.fn(() => false) }));
 jest.mock('../../services/contentFilter', () => ({ contentFilterStore: {} }));
 const mockIsFilteredOut = jest.fn((_post: unknown) => false);
 jest.mock('@snapie/content-filter/react', () => ({ useContentFilter: () => ({ filter: mockIsFilteredOut }) }));
@@ -10,7 +10,7 @@ import React from 'react';
 import { act, create, ReactTestRenderer } from 'react-test-renderer';
 import { useCommunityFeed, UseCommunityFeedResult } from '../useCommunityFeed';
 import { getClient } from '../../services/HiveClient';
-import { fetchMutedList } from '../../services/HiveMuteService';
+import { didLastMutedListFetchFail, fetchMutedList } from '../../services/HiveMuteService';
 
 const mockCall = jest.fn();
 (getClient as jest.Mock).mockReturnValue({ call: mockCall });
@@ -31,6 +31,7 @@ const flush = () => act(async () => { for (let i = 0; i < 5; i++) await Promise.
 beforeEach(() => {
   jest.clearAllMocks();
   mockIsFilteredOut.mockImplementation(() => false);
+  (didLastMutedListFetchFail as jest.Mock).mockReturnValue(false);
 });
 
 it('fetches the community and sort, and hides muted authors case-insensitively', async () => {
@@ -77,4 +78,35 @@ it('refresh reloads both posts and the mute list', async () => {
   expect(fetchMutedList).toHaveBeenCalledTimes(2);
   expect(hook.result.posts).toEqual([]);
   expect(hook.result.refreshing).toBe(false);
+});
+
+it('keeps posts hidden and reports it when no trusted mute list could load', async () => {
+  mockCall.mockResolvedValue([post('alice', 'a')]);
+  (fetchMutedList as jest.Mock).mockResolvedValueOnce(new Set());
+  (didLastMutedListFetchFail as jest.Mock).mockReturnValueOnce(true);
+  const hook = render('me');
+  await flush();
+  expect(hook.result.posts).toEqual([]);
+  expect(hook.result.loading).toBe(false);
+  expect(hook.result.muteError).toBeTruthy();
+
+  (fetchMutedList as jest.Mock).mockResolvedValueOnce(new Set(['alice']));
+  await act(async () => { await hook.result.retry(); });
+  expect(hook.result.muteError).toBeNull();
+  expect(hook.result.allHidden).toBe(true);
+});
+
+it('a failed reload keeps the mutes it already had', async () => {
+  mockCall.mockResolvedValue([post('alice', 'a'), post('bob', 'b')]);
+  (fetchMutedList as jest.Mock).mockResolvedValueOnce(new Set(['alice']));
+  const hook = render('me');
+  await flush();
+  expect(hook.result.posts.map(p => p.author)).toEqual(['bob']);
+
+  // Half the reload failed: the service hands back only the other half.
+  (fetchMutedList as jest.Mock).mockResolvedValueOnce(new Set(['bob']));
+  (didLastMutedListFetchFail as jest.Mock).mockReturnValueOnce(true);
+  await act(async () => { await hook.result.refresh(); });
+  expect(hook.result.posts).toEqual([]);
+  expect(hook.result.muteError).toBeNull();
 });

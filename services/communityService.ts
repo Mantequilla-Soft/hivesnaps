@@ -68,10 +68,16 @@ export function parseCommunity(raw: RawCommunity): Community {
   };
 }
 
+/** How many all-NSFW pages fetchCommunities skips before giving up on a call. */
+const MAX_HIDDEN_PAGES = 5;
+
 /**
  * One page of communities ranked by activity, optionally filtered by a
  * search query. Pass the previous page's `cursor` as `last`.
  * NSFW communities are left out of the list (they stay reachable by link).
+ * A page that is all NSFW is skipped and the next one fetched, so the list
+ * always grows (or ends): a screen paging on scroll gets no new rows from
+ * an empty page and would never ask again.
  */
 export async function fetchCommunities(options: {
   observer?: string | null;
@@ -82,19 +88,24 @@ export async function fetchCommunities(options: {
   const limit = options.limit ?? COMMUNITY_PAGE_SIZE;
   const params: Record<string, unknown> = { limit, sort: 'rank' };
   if (options.observer) params.observer = options.observer;
-  if (options.last) params.last = options.last;
   const query = options.query?.trim();
   if (query) params.query = query;
 
-  const raw = (await getClient().call('bridge', 'list_communities', params)) as RawCommunity[] | null;
-  const list = Array.isArray(raw) ? raw : [];
-  return {
-    communities: list.map(parseCommunity).filter(c => !c.isNsfw),
-    hasMore: list.length === limit,
+  let last = options.last ?? null;
+  for (let skipped = 0; ; skipped++) {
+    const raw = (await getClient().call('bridge', 'list_communities', last ? { ...params, last } : params)) as
+      | RawCommunity[]
+      | null;
+    const list = Array.isArray(raw) ? raw : [];
+    const communities = list.map(parseCommunity).filter(c => !c.isNsfw);
+    const hasMore = list.length === limit;
     // The next page starts after the last row the API returned, hidden or
-    // not, so a page of only NSFW communities can't stall paging.
-    cursor: list.length > 0 ? list[list.length - 1].name : null,
-  };
+    // not, so hidden rows can't make paging repeat a page.
+    if (list.length > 0) last = list[list.length - 1].name;
+    if (communities.length > 0 || !hasMore || skipped + 1 >= MAX_HIDDEN_PAGES) {
+      return { communities, hasMore, cursor: list.length > 0 ? last : null };
+    }
+  }
 }
 
 /** One community with the observer's membership, or null if it doesn't exist. */

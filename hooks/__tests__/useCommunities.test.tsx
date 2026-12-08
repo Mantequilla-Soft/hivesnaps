@@ -138,16 +138,20 @@ it('debounces search and refuses to join when signed out', async () => {
   await expect(hook.result.toggleMembership({ name: 'hive-1', title: 'T' })).rejects.toThrow('Log in');
 });
 
-it('pages past a page that was all NSFW', async () => {
-  const nsfw = Array.from({ length: 20 }, (_, i) => ({ ...community(`hive-n${i}`), is_nsfw: true }));
+it('pages past all-NSFW pages without waiting for a scroll that never comes', async () => {
+  // A FlatList only fires onEndReached again once its content grows, so an
+  // empty page must not reach the screen: first load and loadMore both
+  // skip ahead to the next visible rows.
+  const nsfw = (from: number) => Array.from({ length: 20 }, (_, i) => ({ ...community(`hive-n${from + i}`), is_nsfw: true }));
+  const pages = [nsfw(0), [community('hive-a'), ...nsfw(100).slice(1)], nsfw(200), nsfw(300), [community('hive-b')]];
   let page = 0;
-  mockBridge({ list: () => (page++ === 0 ? nsfw : [community('hive-ok')]), subs: () => [] });
+  mockBridge({ list: () => pages[page++], subs: () => [] });
   const hook = render(null);
   await flush();
-  expect(hook.result.communities).toEqual([]);
+  expect(hook.result.communities.map(c => c.name)).toEqual(['hive-a']);
   await act(async () => { await hook.result.loadMore(); });
-  expect(mockCall).toHaveBeenLastCalledWith('bridge', 'list_communities', expect.objectContaining({ last: 'hive-n19' }));
-  expect(hook.result.communities.map(c => c.name)).toEqual(['hive-ok']);
+  expect(mockCall).toHaveBeenLastCalledWith('bridge', 'list_communities', expect.objectContaining({ last: 'hive-n319' }));
+  expect(hook.result.communities.map(c => c.name)).toEqual(['hive-a', 'hive-b']);
 });
 
 it('a subscriptions read that started before a leave does not bring it back', async () => {
@@ -207,6 +211,39 @@ it('switching accounts drops the old Joined list and ignores its late response',
   await act(async () => { resolveOld([['hive-1', 'One', 'admin', '']]); await Promise.resolve(); });
   expect(container.result.joined).toEqual([]);
   expect(container.result.isJoined('hive-1')).toBe(false);
+});
+
+it('switching accounts drops the old account’s Explore flags, even if the new Explore read fails', async () => {
+  jest.useFakeTimers();
+  let resolveOldPage!: (rows: unknown) => void;
+  mockCall.mockImplementation((_api: string, method: string, params: { observer?: string; account?: string; last?: string }) => {
+    if (method === 'list_all_subscriptions') return Promise.resolve([]);
+    if (method !== 'list_communities') return Promise.reject(new Error(method));
+    if (params.observer === 'alice' && params.last) return new Promise(r => { resolveOldPage = r; });
+    if (params.observer === 'alice') return Promise.resolve(Array.from({ length: 20 }, (_, i) => community(`hive-${i}`, i === 0)));
+    return Promise.reject(new Error('down'));
+  });
+  const container: { result: UseCommunitiesResult } = { result: null as unknown as UseCommunitiesResult };
+  const TestComponent = ({ user }: { user: string }) => { container.result = useCommunities(user); return null; };
+  let renderer!: ReactTestRenderer;
+  act(() => { renderer = create(React.createElement(TestComponent, { user: 'alice' })); });
+  mounted.push(renderer);
+  await flush();
+  expect(container.result.isJoined('hive-0')).toBe(true);
+  // Alice starts paging; the page is still in flight at the switch.
+  act(() => { void container.result.loadMore(); });
+
+  act(() => { renderer.update(React.createElement(TestComponent, { user: 'bob' })); });
+  expect(container.result.isJoined('hive-0')).toBe(false);
+  await act(async () => { jest.advanceTimersByTime(400); await Promise.resolve(); await Promise.resolve(); });
+  expect(container.result.error).toBeTruthy();
+  expect(container.result.isJoined('hive-0')).toBe(false);
+
+  // Alice's late page (joined to hive-20) must not land for Bob.
+  await act(async () => { resolveOldPage([community('hive-20', true)]); await Promise.resolve(); });
+  expect(container.result.communities.map(c => c.name)).not.toContain('hive-20');
+  expect(container.result.isJoined('hive-20')).toBe(false);
+  jest.useRealTimers();
 });
 
 it('keeps old results visible but reports a failed search', async () => {

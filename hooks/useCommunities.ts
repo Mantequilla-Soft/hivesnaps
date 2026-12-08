@@ -122,6 +122,12 @@ export function useCommunities(username: string | null): UseCommunitiesResult {
       return;
     }
     joinedRequestRef.current++;
+    // Old Explore reads carry the old account's observer flags: drop them,
+    // and clear the flags already shown until the new account's page lands.
+    requestRef.current++;
+    setCommunities(prev =>
+      prev.map(c => (c.subscribed || c.role !== 'guest' ? { ...c, subscribed: false, role: 'guest' } : c))
+    );
     editsRef.current = [];
     setJoined([]);
     setJoinedError(null);

@@ -6,6 +6,7 @@ import { act, create, ReactTestRenderer } from 'react-test-renderer';
 import { useCommunity, UseCommunityResult } from '../useCommunity';
 import { getClient } from '../../services/HiveClient';
 import { broadcastPostingJson } from '../../services/HiveFollowService';
+import { setCommunitySubscription } from '../../services/communityService';
 
 const mockCall = jest.fn();
 (getClient as jest.Mock).mockReturnValue({ call: mockCall });
@@ -89,4 +90,20 @@ it('a failed join leaves membership alone and rethrows', async () => {
   await act(async () => { await expect(hook.result.toggleJoin()).rejects.toThrow('No posting key'); });
   expect(hook.result.community?.subscribed).toBe(false);
   expect(hook.result.joinPending).toBe(false);
+});
+
+it('a join that lands during the first load is applied to that load', async () => {
+  // Joined from the list while the join was pending, then opened the page.
+  let resolveFirst!: (v: unknown) => void;
+  mockCall.mockImplementationOnce(() => new Promise(r => { resolveFirst = r; }));
+  const hook = render('hive-1', 'me');
+  expect(hook.result.community).toBeNull();
+
+  await act(async () => { await setCommunitySubscription('me', { name: 'hive-1', title: 'One' }, true); });
+
+  // The first read started before the join and still says not subscribed.
+  await act(async () => { resolveFirst(raw(false, 10)); await Promise.resolve(); await Promise.resolve(); });
+  expect(hook.result.community).toMatchObject({ subscribed: true, subscribers: 11 });
+  await act(async () => { await hook.result.toggleJoin(); });
+  expect(broadcastPostingJson).toHaveBeenLastCalledWith('me', 'community', ['unsubscribe', { community: 'hive-1' }]);
 });
