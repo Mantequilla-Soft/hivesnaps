@@ -46,3 +46,17 @@ it('fetchRebloggedBy returns accounts, or [] on failure', async () => {
     mockDbCall.mockRejectedValueOnce(new Error('down'));
     expect(await fetchRebloggedBy('alice', 'p')).toEqual([]);
 });
+
+it('broadcastPostingJson signs any custom_json id with the posting key', async () => {
+    const { broadcastPostingJson } = require('../HiveFollowService');
+    await broadcastPostingJson('me', 'community', ['subscribe', { community: 'hive-1' }]);
+    expect(mockJson).toHaveBeenCalledWith(
+        {
+            required_auths: [],
+            required_posting_auths: ['me'],
+            id: 'community',
+            json: JSON.stringify(['subscribe', { community: 'hive-1' }]),
+        },
+        'KEY'
+    );
+});

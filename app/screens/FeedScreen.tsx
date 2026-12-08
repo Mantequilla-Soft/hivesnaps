@@ -19,7 +19,7 @@ import {
 import { FontAwesome } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import ImageView from 'react-native-image-viewing';
 import { createFeedScreenStyles } from '../../styles/FeedScreenStyles';
@@ -1082,6 +1082,19 @@ const FeedScreenRefactored = () => {
                 </TouchableOpacity>
               );
             })}
+            {/* Not a feed filter: opens the communities browser. */}
+            <TouchableOpacity
+              style={[styles.filterBtnScrollable, { backgroundColor: colors.buttonInactive, marginLeft: 8 }]}
+              onPress={() => router.push('/screens/CommunitiesScreen' as Href)}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Communities"
+              accessibilityHint="Browse, join and leave communities"
+            >
+              <FontAwesome name='globe' size={16} color={colors.text} style={{ marginRight: 6 }} />
+              <Text style={[styles.filterTextScrollable, { color: colors.text }]}>Communities</Text>
+              <FontAwesome name='angle-right' size={14} color={colors.text} style={{ marginLeft: 6 }} />
+            </TouchableOpacity>
           </ScrollView>
         </View>
       </SafeAreaView>
