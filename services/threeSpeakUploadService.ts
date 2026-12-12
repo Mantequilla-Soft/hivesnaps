@@ -3,6 +3,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as VideoThumbnails from 'expo-video-thumbnails';
 import { Upload, DetailedError } from 'tus-js-client';
 import { THREE_SPEAK_API_KEY } from '../app/config/env';
+import { clearUploadQuotaCache, uploadLimitFromTusError } from './uploadLimits';
 
 const THREE_SPEAK_UPLOAD_ENDPOINT = 'https://embed.3speak.tv/uploads';
 const DEFAULT_CHUNK_SIZE = 5 * 1024 * 1024; // 5 MB chunks keep memory usage predictable on mobile
@@ -266,10 +267,13 @@ export async function uploadVideoToThreeSpeak(
           reject(new Error('Upload aborted'));
           return;
         }
-        reject(error);
+        const limitMessage = uploadLimitFromTusError(error);
+        if (limitMessage) clearUploadQuotaCache();
+        reject(limitMessage ? new Error(limitMessage) : error);
       },
       onSuccess: () => {
         cleanup();
+        clearUploadQuotaCache();
         if (!upload.url) {
           reject(new Error('3Speak upload completed without a Location URL.'));
           return;

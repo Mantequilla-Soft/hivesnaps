@@ -60,6 +60,14 @@ export const audioRecorderModalStyles = StyleSheet.create({
         width: '80%',
         marginBottom: 12,
     },
+    limitText: {
+        fontSize: 15,
+        lineHeight: 22,
+        textAlign: 'center',
+        padding: 16,
+        borderWidth: 1,
+        borderRadius: 12,
+    },
     playbackControls: {
         flexDirection: 'row',
         width: '100%',

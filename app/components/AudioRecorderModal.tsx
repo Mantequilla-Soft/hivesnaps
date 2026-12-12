@@ -4,7 +4,7 @@
  * Refactored to use useAudioRecorder hook and AudioButton component
  */
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
     Modal,
     View,
@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FontAwesome } from '@expo/vector-icons';
 import { useAudioRecorder } from '../../hooks/useAudioRecorder';
+import { checkUploadLimit } from '../../services/uploadLimits';
 import AudioButton from './AudioButton';
 import ProgressBar from './ProgressBar';
 import { audioRecorderModalStyles as styles } from './AudioRecorderModal.styles';
@@ -21,24 +22,41 @@ import { useAppColors } from '../styles/colors';
 
 interface AudioRecorderModalProps {
     isVisible: boolean;
+    /** Whose 3Speak audio quota to check. */
+    username: string | null;
     onClose: () => void;
-    onAudioRecorded: (audioBlob: Blob, durationSeconds: number) => void;
+    /** Uploads the recording; false keeps the recorder open so it isn't lost. */
+    onAudioRecorded: (audioBlob: Blob, durationSeconds: number) => Promise<boolean>;
 }
 
 const AudioRecorderModal: React.FC<AudioRecorderModalProps> = ({
     isVisible,
+    username,
     onClose,
     onAudioRecorded,
 }) => {
     const colors = useAppColors();
     const recorder = useAudioRecorder();
+    // Set when today's uploads are used up: say so before recording anything.
+    const [limitMessage, setLimitMessage] = useState<string | null>(null);
+
+    useEffect(() => {
+        setLimitMessage(null);
+        if (!isVisible) return;
+        let current = true;
+        void checkUploadLimit(username, 'audio').then(message => {
+            if (current) setLimitMessage(message);
+        });
+        return () => {
+            current = false;
+        };
+    }, [isVisible, username]);
 
     const handleUse = async () => {
         if (!recorder.audioBlob) return;
         recorder.setIsUploading(true);
         try {
-            onAudioRecorded(recorder.audioBlob, recorder.duration);
-            handleClose();
+            if (await onAudioRecorded(recorder.audioBlob, recorder.duration)) await handleClose();
         } catch (error) {
             console.error('[AudioRecorderModal] Error using audio:', error);
         } finally {
@@ -59,7 +77,7 @@ const AudioRecorderModal: React.FC<AudioRecorderModalProps> = ({
             visible={isVisible}
             transparent
             animationType="slide"
-            onRequestClose={handleClose}
+            onRequestClose={recorder.isUploading ? undefined : handleClose}
         >
             <SafeAreaView
                 style={[styles.container, { backgroundColor: colors.background }]}
@@ -107,7 +125,16 @@ const AudioRecorderModal: React.FC<AudioRecorderModalProps> = ({
 
                     {/* Controls */}
                     <View style={styles.controls}>
-                        {!recorder.audioBlob && !recorder.isRecording && (
+                        {limitMessage && !recorder.audioBlob && !recorder.isRecording && (
+                            <Text
+                                accessibilityRole="alert"
+                                style={[styles.limitText, { color: colors.text, borderColor: colors.border }]}
+                            >
+                                {limitMessage}
+                            </Text>
+                        )}
+
+                        {!limitMessage && !recorder.audioBlob && !recorder.isRecording && (
                             <AudioButton
                                 onPress={recorder.startRecording}
                                 text="Start Recording"

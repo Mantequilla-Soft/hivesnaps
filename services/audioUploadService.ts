@@ -5,6 +5,7 @@
 
 import * as FileSystem from 'expo-file-system/legacy';
 import { THREE_SPEAK_API_KEY, AUDIO_API_ENDPOINT } from '../app/config/env';
+import { clearUploadQuotaCache, uploadLimitMessage } from './uploadLimits';
 
 /**
  * Type definition for FormData blob in React Native
@@ -170,6 +171,8 @@ export async function uploadAudioTo3Speak(
     });
 
     console.log('[Audio Upload] Response status:', response.status);
+    // Either this used up a slot, or it was refused: the cached quota is old.
+    clearUploadQuotaCache();
 
     if (!response.ok) {
       const errorText = await response.text();
@@ -178,7 +181,8 @@ export async function uploadAudioTo3Speak(
       let errorMessage = `Upload failed with status ${response.status}`;
       try {
         const errorData = JSON.parse(errorText);
-        errorMessage = errorData.error || errorData.message || errorMessage;
+        errorMessage =
+          uploadLimitMessage(response.status, errorText) || errorData.error || errorData.message || errorMessage;
       } catch (parseError: unknown) {
         console.debug('[Audio Upload] Failed to parse error response:', parseError);
       }
