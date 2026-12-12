@@ -13,6 +13,7 @@ jest.mock('expo-av', () => ({
     setAudioModeAsync: jest.fn(),
   },
 }));
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('@expo/vector-icons', () => ({ FontAwesome: () => null }));
 jest.mock('../../services/uploadLimits', () => ({ checkUploadLimit: jest.fn() }));
 
