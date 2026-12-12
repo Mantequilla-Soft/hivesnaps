@@ -33,7 +33,10 @@ import AudioPreview from '../components/AudioPreview';
 import ProgressBar from '../components/ProgressBar';
 import { BeneficiariesEditor } from '../components/BeneficiariesEditor';
 import MentionSuggestions from '../components/MentionSuggestions';
+import DictateButton from '../components/DictateButton';
 import { useMentions } from '../../hooks/useMentions';
+import { useWhisper } from '../../hooks/useWhisper';
+import { insertDictation } from '../../utils/insertDictation';
 import { getTheme } from '../../constants/Colors';
 import { styles } from './ComposeScreen.styles';
 
@@ -281,6 +284,41 @@ export default function ComposeScreen() {
     }, 100);
   };
 
+  // Dictation. Text arrives seconds after it was spoken, so it goes where the
+  // cursor is by then, or at the end if the text box hasn't been used yet.
+  const textBoxUsed = useRef(false);
+  // Two pieces can arrive before the next render, so the second builds on this.
+  const textBox = useRef({ text: '', cursor: 0 });
+  textBox.current = { text: compose.state.text, cursor: compose.state.selectionEnd };
+  const handleDictatedText = (spoken: string): void => {
+    const { text, cursor } = textBox.current;
+    const result = insertDictation(
+      text,
+      textBoxUsed.current ? cursor : text.length,
+      spoken,
+      // A programmatic change isn't limited by the input's maxLength.
+      mode === 'blog' ? undefined : 280
+    );
+    if (result.text !== text) {
+      textBox.current = { text: result.text, cursor: result.cursor };
+      compose.setText(result.text);
+      compose.setSelection(result.cursor, result.cursor);
+      setTimeout(() => textInputRef.current?.setSelection(result.cursor, result.cursor), 100);
+    }
+    if (result.leftOut) {
+      dictation.stop();
+      Alert.alert('Not enough room', `A snap holds 280 characters, so this was left out:\n\n${result.leftOut}`);
+    }
+  };
+  const dictation = useWhisper({
+    username: compose.state.currentUsername,
+    onText: handleDictatedText,
+    onError: message => Alert.alert('Dictation', message),
+  });
+  const dictating = dictation.state !== 'idle';
+  // Words still on their way would be missing from the post.
+  const canSubmit = compose.canSubmit && !dictating;
+
   const handleSelectionChange = (event: any) => {
     const { start, end } = event.nativeEvent.selection;
     compose.setSelection(start, end);
@@ -364,12 +402,12 @@ export default function ComposeScreen() {
 
           <TouchableOpacity
             onPress={compose.submit}
-            disabled={!compose.canSubmit}
+            disabled={!canSubmit}
             style={[
               styles.headerButton,
               styles.postButton,
               {
-                backgroundColor: !compose.canSubmit
+                backgroundColor: !canSubmit
                   ? colors.buttonInactive
                   : colors.button,
               },
@@ -451,6 +489,7 @@ export default function ComposeScreen() {
             value={compose.state.text}
             onChangeText={compose.setText}
             onSelectionChange={handleSelectionChange}
+            onFocus={() => { textBoxUsed.current = true; }}
             placeholder={mode === 'blog' ? 'Tell your story...' : "What's happening?"}
             placeholderTextColor={colors.info}
             multiline
@@ -458,6 +497,33 @@ export default function ComposeScreen() {
             maxLength={mode === 'blog' ? undefined : 280}
           />
 
+          {/* Dictation, and the character count (snaps only — blog posts have no hard cap) */}
+          <View style={styles.charCountRow}>
+            <DictateButton
+              state={dictation.state}
+              isDark={isDark}
+              disabled={compose.isSubmitting}
+              onStart={dictation.start}
+              onStop={dictation.stop}
+            />
+            {mode !== 'blog' && (
+              <Text
+                style={[
+                  styles.charCount,
+                  {
+                    color:
+                      compose.state.text.length > 260
+                        ? colors.error
+                        : compose.state.text.length > 240
+                          ? colors.warning
+                          : colors.info,
+                  },
+                ]}
+              >
+                {compose.state.text.length}/280
+              </Text>
+            )}
+          </View>
 
           {/* Tags input (blog posts only) */}
           {mode === 'blog' && (
@@ -489,27 +555,6 @@ export default function ComposeScreen() {
                 colors={colors}
               />
             </>
-          )}
-
-          {/* Character count (snaps only — blog posts have no hard cap) */}
-          {mode !== 'blog' && (
-            <View style={styles.charCountRow}>
-              <Text
-                style={[
-                  styles.charCount,
-                  {
-                    color:
-                      compose.state.text.length > 260
-                        ? colors.error
-                        : compose.state.text.length > 240
-                          ? colors.warning
-                          : colors.info,
-                  },
-                ]}
-              >
-                {compose.state.text.length}/280
-              </Text>
-            </View>
           )}
 
           {/* Images preview */}
@@ -929,12 +974,12 @@ export default function ComposeScreen() {
                     { backgroundColor: colors.inputBg, marginLeft: 12 },
                   ]}
                   onPress={handleAddVideo}
-                  disabled={compose.video.hasVideo || compose.video.uploading}
+                  disabled={compose.video.hasVideo || compose.video.uploading || dictating}
                 >
                   <FontAwesome
                     name="video-camera"
                     size={20}
-                    color={(compose.video.hasVideo || compose.video.uploading) ? colors.info : colors.button}
+                    color={(compose.video.hasVideo || compose.video.uploading || dictating) ? colors.info : colors.button}
                   />
                   {compose.video.hasVideo && (
                     <View
@@ -962,12 +1007,12 @@ export default function ComposeScreen() {
                     { backgroundColor: colors.inputBg, marginLeft: 12 },
                   ]}
                   onPress={compose.openAudioRecorder}
-                  disabled={compose.state.audioEmbedUrl !== null || compose.state.audioUploading}
+                  disabled={compose.state.audioEmbedUrl !== null || compose.state.audioUploading || dictating}
                 >
                   <FontAwesome
                     name="microphone"
                     size={20}
-                    color={compose.state.audioEmbedUrl !== null || compose.state.audioUploading ? colors.info : colors.button}
+                    color={compose.state.audioEmbedUrl !== null || compose.state.audioUploading || dictating ? colors.info : colors.button}
                   />
                   {compose.state.audioEmbedUrl && (
                     <View
