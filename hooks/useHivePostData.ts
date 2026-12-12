@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { sortByPayoutRecursive } from '../utils/sortRepliesByPayout';
 import { getClient } from '../services/HiveClient';
+import { fetchThread, threadAuthors, type ThreadReply } from '../services/threadService';
 import { avatarService } from '../services/AvatarService';
-import { ModerationService } from '../services/ModerationService';
 import { hasUserVoted } from '../utils/votes';
 import { getPostPayout } from '../utils/payout';
 
@@ -87,12 +87,6 @@ export const useHivePostData = (
   // In-memory avatar cache for this session (images.hive.blog deterministic)
   const avatarProfileCache = useRef<Record<string, string | undefined>>({});
 
-  // Helper function to check if current user has upvoted
-  const checkHasUpvoted = useCallback(
-    (activeVotes: any[]): boolean => hasUserVoted(activeVotes, currentUsername),
-    [currentUsername]
-  );
-
   // Resolve avatar using avatarService with immediate deterministic URL and background warm
   const fetchAvatar = useCallback(async (authorName: string): Promise<string | undefined> => {
     if (authorName in avatarProfileCache.current) {
@@ -111,89 +105,6 @@ export const useHivePostData = (
     }).catch(() => {});
     return immediate;
   }, []);
-
-  // Recursively fetch comments tree with full content
-  const fetchCommentsTreeWithContent = useCallback(
-    async (
-      postAuthor: string,
-      postPermlink: string,
-      depth = 0,
-      maxDepth = 10
-    ): Promise<HiveCommentData[]> => {
-      if (depth > maxDepth) return [];
-
-      try {
-        // Fetch shallow comments
-        const commentsResponse = await client.database.call('get_content_replies', [
-          postAuthor,
-          postPermlink,
-        ]);
-
-        if (!commentsResponse || !Array.isArray(commentsResponse)) {
-          return [];
-        }
-
-        // Batch fetch full content for all comments in parallel
-        const fullContentArr = await Promise.all(
-          commentsResponse.map((comment: { author: string; permlink: string }) =>
-            client.database
-              .call('get_content', [comment.author, comment.permlink])
-              .catch(() => comment)
-          )
-        );
-
-        // Prepare deterministic avatars and preload in background
-        const authorsToFetch = Array.from(new Set(fullContentArr.map(c => c.author)));
-        for (const a of authorsToFetch) {
-          const cached = avatarService.getCachedAvatarUrl(a);
-          avatarProfileCache.current[a] = cached || `https://images.hive.blog/u/${a}/avatar/original`;
-        }
-        avatarService.preloadAvatars(authorsToFetch).catch(() => {});
-
-        // Build comments with avatar and recurse
-        const fullComments: HiveCommentData[] = await Promise.all(
-          fullContentArr.map(async fullComment => {
-            const avatarUrl =
-              avatarProfileCache.current[fullComment.author] ||
-              `https://images.hive.blog/u/${fullComment.author}/avatar/original`;
-            const payout = getPostPayout(fullComment);
-
-            // Recursively fetch nested comments
-            const childrenComments = await fetchCommentsTreeWithContent(
-              fullComment.author,
-              fullComment.permlink,
-              depth + 1,
-              maxDepth
-            );
-
-            return {
-              author: fullComment.author,
-              permlink: fullComment.permlink,
-              body: fullComment.body,
-              created: fullComment.created,
-              voteCount: fullComment.net_votes || 0,
-              replyCount: fullComment.children || 0,
-              payout,
-              avatarUrl,
-              hasUpvoted: checkHasUpvoted(fullComment.active_votes),
-              active_votes: fullComment.active_votes,
-              json_metadata: fullComment.json_metadata,
-              parent_author: fullComment.parent_author,
-              parent_permlink: fullComment.parent_permlink,
-              depth: fullComment.depth || depth,
-              replies: childrenComments,
-            };
-          })
-        );
-
-        return fullComments;
-      } catch (error) {
-        console.error('Error fetching comments tree:', error);
-        return [];
-      }
-    },
-    []
-  );
 
   // Fetch the main post
   const fetchPost = useCallback(async () => {
@@ -326,30 +237,35 @@ export const useHivePostData = (
     try {
       console.log('[useHivePostData] Fetching comments data from Hive...');
       
-      // Fetch the comments tree
-      const commentsTree = await fetchCommentsTreeWithContent(author, permlink);
+      const thread = await fetchThread(author, permlink);
+      avatarService.preloadAvatars(threadAuthors(thread)).catch(() => {});
 
-      // Create a local version of checkHasUpvoted using the captured username
-      const checkHasUpvotedLocal = (activeVotes: any[]): boolean =>
-        hasUserVoted(activeVotes, userAtFetchTime);
+      const toCommentData = (reply: ThreadReply, depth: number): HiveCommentData => ({
+        author: reply.author,
+        permlink: reply.permlink,
+        body: reply.body,
+        created: reply.created,
+        voteCount: reply.net_votes,
+        replyCount: reply.children,
+        payout: reply.payout,
+        avatarUrl:
+          avatarService.getCachedAvatarUrl(reply.author) ||
+          `https://images.hive.blog/u/${reply.author}/avatar/original`,
+        hasUpvoted: hasUserVoted(reply.active_votes, userAtFetchTime),
+        active_votes: reply.active_votes,
+        json_metadata: reply.json_metadata,
+        parent_author: reply.parent_author,
+        parent_permlink: reply.parent_permlink,
+        depth: reply.depth || depth,
+        replies: reply.replies.map(child => toCommentData(child, depth + 1)),
+      });
 
-      // Recursively update hasUpvoted for all comments
-      const updateCommentsHasUpvoted = (comments: any[]): any[] => {
-        return comments.map(comment => ({
-          ...comment,
-          hasUpvoted: checkHasUpvotedLocal(comment.active_votes || []),
-          replies: comment.replies ? updateCommentsHasUpvoted(comment.replies) : undefined
-        }));
-      };
-
-      const updatedCommentsTree = updateCommentsHasUpvoted(commentsTree);
-
-  // Sort comments by payout (desc) then created (asc) recursively
-  const sortedTree = sortByPayoutRecursive(updatedCommentsTree);
+      // Sort comments by payout (desc) then created (asc) recursively
+      const sortedTree = sortByPayoutRecursive(thread.map(reply => toCommentData(reply, 0)));
 
       setState(prev => ({
         ...prev,
-  comments: sortedTree,
+        comments: sortedTree,
         commentsLoading: false,
         commentsError: null,
       }));
@@ -361,7 +277,7 @@ export const useHivePostData = (
         commentsError: 'Failed to load comments',
       }));
     }
-  }, [author, permlink, currentUsername, fetchCommentsTreeWithContent]);
+  }, [author, permlink, currentUsername]);
 
   // Refresh both post and comments
   const refreshAll = useCallback(async () => {

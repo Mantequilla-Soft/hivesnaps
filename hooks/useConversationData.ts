@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { sortByPayoutRecursive } from '../utils/sortRepliesByPayout';
 import { getClient } from '../services/HiveClient';
+import { fetchThread, threadAuthors, type ThreadReply } from '../services/threadService';
 import { useOptimisticUpdates } from './useOptimisticUpdates';
 import { avatarService } from '../services/AvatarService';
 import { hasUserVoted } from '../utils/votes';
@@ -8,8 +9,9 @@ import { getPostPayout } from '../utils/payout';
 
 const client = getClient();
 
-// Default maximum depth for fetching nested replies
-const DEFAULT_MAX_REPLY_DEPTH = 10;
+/** A post's category when it's a community ('hive-124838'), else undefined. */
+const communityOf = (category: unknown): string | undefined =>
+  typeof category === 'string' && /^hive-\d+$/i.test(category) ? category : undefined;
 
 // Types for conversation data
 export interface SnapData {
@@ -77,96 +79,42 @@ export const useConversationData = (
     error: null,
   });
 
-  // In-memory avatar cache (images.hive.blog) for this session
-  const avatarProfileCache: Record<string, string | undefined> = {};
-
   // Helper function to check if current user has upvoted
   const checkHasUpvoted = useCallback(
     (activeVotes: any[]): boolean => hasUserVoted(activeVotes, currentUsername),
     [currentUsername]
   );
 
-  // Recursively fetch replies, ensuring each reply has full content
-  const fetchRepliesTreeWithContent = useCallback(
-    async (
-      author: string,
-      permlink: string,
-      depth = 0,
-  maxDepth = DEFAULT_MAX_REPLY_DEPTH,
-      parentCommunity?: string
-    ): Promise<ReplyData[]> => {
-      if (depth > maxDepth) return [];
+  // Every reply in the thread, sorted, with what the screen needs to show it
+  const buildReplies = useCallback(
+    (thread: ThreadReply[], community: string | undefined): ReplyData[] => {
+      avatarService.preloadAvatars(threadAuthors(thread)).catch(() => {});
 
-      try {
-        // Robust shallow replies fetch via dhive client (handles node rotation + JSON)
-        const shallowReplies: any[] = await client.database
-          .call('get_content_replies', [author, permlink])
-          .catch(() => [] as any[]);
-
-        // Batch fetch full content for all replies in parallel
-        const fullContentArr = await Promise.all(
-          shallowReplies.map((reply: { author: string; permlink: string }) =>
-            client.database
-              .call('get_content', [reply.author, reply.permlink])
-              .catch(() => reply)
-          )
-        );
-
-        // Prepare avatar URLs deterministically via images.hive.blog; warm service in background
-        const authorsToFetch = Array.from(new Set(fullContentArr.map(r => r.author)));
-        for (const a of authorsToFetch) {
-          const cached = avatarService.getCachedAvatarUrl(a);
-          avatarProfileCache[a] = cached || `https://images.hive.blog/u/${a}/avatar/original`;
-        }
-        // Background warm (non-blocking)
-        avatarService.preloadAvatars(authorsToFetch).catch(() => {});
-
-        // Build replies with avatar and recurse
-        const fullReplies: ReplyData[] = await Promise.all(
-          fullContentArr.map(async fullReply => {
-            const avatarUrl =
-              avatarProfileCache[fullReply.author] ||
-              `https://images.hive.blog/u/${fullReply.author}/avatar/original`;
-            const payout = getPostPayout(fullReply);
-            // Determine this reply's community: use its own category if hive-XXXXX, else inherit from parent
-            const replyCommunity =
-              typeof fullReply.category === 'string' && /^hive-\d+$/i.test(fullReply.category)
-                ? fullReply.category
-                : parentCommunity;
-            const childrenReplies = await fetchRepliesTreeWithContent(
-              fullReply.author,
-              fullReply.permlink,
-              depth + 1,
-              maxDepth,
-              replyCommunity
-            );
-            return {
-              author: fullReply.author,
-              avatarUrl,
-              body: fullReply.body,
-              created: fullReply.created,
-              voteCount: fullReply.net_votes,
-              replyCount: fullReply.children,
-              payout,
-              permlink: fullReply.permlink,
-              hasUpvoted: checkHasUpvoted(fullReply.active_votes),
-              active_votes: fullReply.active_votes,
-              json_metadata: fullReply.json_metadata,
-              posting_json_metadata: fullReply.posting_json_metadata,
-              community: replyCommunity,
-              replies: childrenReplies,
-            };
-          })
-        );
-        return fullReplies;
-      } catch (error) {
-        if (depth === 0) {
-          console.error('Error fetching replies tree:', error);
-        }
-        return [];
-      }
+      const toReplyData = (reply: ThreadReply, parentCommunity?: string): ReplyData => {
+        // Its own community, else inherited from the parent
+        const replyCommunity = communityOf(reply.category) ?? parentCommunity;
+        return {
+          author: reply.author,
+          avatarUrl:
+            avatarService.getCachedAvatarUrl(reply.author) ||
+            `https://images.hive.blog/u/${reply.author}/avatar/original`,
+          body: reply.body,
+          created: reply.created,
+          voteCount: reply.net_votes,
+          replyCount: reply.children,
+          payout: reply.payout,
+          permlink: reply.permlink,
+          hasUpvoted: checkHasUpvoted(reply.active_votes),
+          active_votes: reply.active_votes,
+          json_metadata: reply.json_metadata,
+          posting_json_metadata: reply.posting_json_metadata,
+          community: replyCommunity,
+          replies: reply.replies.map(child => toReplyData(child, replyCommunity)),
+        };
+      };
+      return sortByPayoutRecursive(thread.map(reply => toReplyData(reply, community)));
     },
-    []
+    [checkHasUpvoted]
   );
 
   const fetchSnapAndReplies = useCallback(async () => {
@@ -182,10 +130,13 @@ export const useConversationData = (
     setState(prev => ({ ...prev, loading: true, error: null }));
 
     try {
-      // Fetch the main post
-      const post = await client.database.call('get_content', [
-        author,
-        permlink,
+      const [post, thread] = await Promise.all([
+        client.database.call('get_content', [author, permlink]),
+        // The snap is worth showing even if its replies can't be loaded
+        fetchThread(author, permlink).catch(error => {
+          console.error('Error fetching replies:', error);
+          return null;
+        }),
       ]);
 
       // Avatar: deterministic images.hive.blog with immediate value and background warm
@@ -221,28 +172,20 @@ export const useConversationData = (
         parent_author: post.parent_author,
         parent_permlink: post.parent_permlink,
         // Populate community only when category is in the 'hive-XXXXX' format
-        community:
-          typeof post.category === 'string' && /^hive-\d+$/i.test(post.category)
-            ? post.category
-            : undefined,
+        community: communityOf(post.category),
       };
 
-  // Fetch replies tree with full content
-  const tree = await fetchRepliesTreeWithContent(
-    author,
-    permlink,
-    0,
-    DEFAULT_MAX_REPLY_DEPTH,
-    snapData.community
-  );
-
-      const sortedTree = sortByPayoutRecursive(tree);
-      setState({
+      setState(prev => ({
         snap: snapData,
-        replies: sortedTree,
+        // A failed refresh keeps the replies already on screen
+        replies: thread
+          ? buildReplies(thread, snapData.community)
+          : prev.snap?.author === post.author && prev.snap?.permlink === post.permlink
+            ? prev.replies
+            : [],
         loading: false,
         error: null,
-      });
+      }));
     } catch (error) {
       console.error('Error fetching snap and replies:', error);
       setState(prev => ({
@@ -254,7 +197,7 @@ export const useConversationData = (
             : 'Failed to fetch conversation data',
       }));
     }
-  }, [author, permlink, currentUsername, fetchRepliesTreeWithContent, checkHasUpvoted]);
+  }, [author, permlink, currentUsername, buildReplies, checkHasUpvoted]);
 
   const refreshConversation = useCallback(async () => {
     await fetchSnapAndReplies();
@@ -297,21 +240,12 @@ export const useConversationData = (
     }
 
     try {
-      // Fetch the main post without setting loading state
-      const post = await client.database.call('get_content', [
-        author,
-        permlink,
+      // Without setting the loading state
+      const [post, thread] = await Promise.all([
+        client.database.call('get_content', [author, permlink]),
+        fetchThread(author, permlink),
       ]);
-
-  // Fetch replies tree without setting loading state (preserve community inheritance)
-  const tree = await fetchRepliesTreeWithContent(
-    author,
-    permlink,
-    0,
-    DEFAULT_MAX_REPLY_DEPTH,
-    state.snap?.community
-  );
-  const sortedTree = sortByPayoutRecursive(tree);
+      const tree = buildReplies(thread, communityOf(post.category) ?? state.snap?.community);
 
       // Check if we have new content
       const hasNewReplies = tree.length > state.replies.length;
@@ -342,12 +276,9 @@ export const useConversationData = (
             posting_json_metadata: post.posting_json_metadata,
             parent_author: post.parent_author,
             parent_permlink: post.parent_permlink,
-            community:
-              typeof post.category === 'string' && /^hive-\d+$/i.test(post.category)
-                ? post.category
-                : prev.snap?.community,
+            community: communityOf(post.category) ?? prev.snap?.community,
           },
-          replies: sortedTree,
+          replies: tree,
         }));
       }
 
@@ -360,9 +291,10 @@ export const useConversationData = (
     author,
     permlink,
     currentUsername,
-    fetchRepliesTreeWithContent,
-    state.replies.length,
+    buildReplies,
+    state.replies,
     state.snap?.body,
+    state.snap?.community,
     checkForReplyChanges,
     checkHasUpvoted,
   ]);
