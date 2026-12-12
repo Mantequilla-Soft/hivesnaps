@@ -199,11 +199,16 @@ export function userReducer(state: UserState, action: UserAction): UserState {
       return newState;
 
     case 'USER_INVALIDATE_MUTED_CACHE':
-      // Mark muted list cache as expired by deleting it
-      const newMutedState = { ...state };
-      delete newMutedState.mutedLists[action.payload];
-      console.log(`🔇 [userReducer] Invalidated muted cache for: ${action.payload}`);
-      return newMutedState;
+      // Mark as expired but keep the data, so muted accounts stay hidden
+      // until the reload finishes.
+      if (!state.mutedLists[action.payload]) return state;
+      return {
+        ...state,
+        mutedLists: {
+          ...state.mutedLists,
+          [action.payload]: { ...state.mutedLists[action.payload], expiresAt: 0 },
+        },
+      };
 
     default:
       return state;
@@ -245,14 +250,11 @@ export const userSelectors = {
     return cached.data;
   },
 
-  // Get muted list with cache check
-  getMutedList: (state: UserState, username: string): string[] | null => {
-    const cached = state.mutedLists[username];
-    if (!cached || isCacheExpired(cached)) {
-      return null;
-    }
-    return cached.data;
-  },
+  // Get muted list. Unlike the other lists, an expired one is still returned:
+  // treating it as missing would unhide every muted account until the reload
+  // finishes. Use needsRefresh.muted to know when to reload (#346).
+  getMutedList: (state: UserState, username: string): string[] | null =>
+    state.mutedLists[username]?.data ?? null,
 
   // Check if user is following another user
   isFollowing: (state: UserState, follower: string, following: string): boolean | null => {

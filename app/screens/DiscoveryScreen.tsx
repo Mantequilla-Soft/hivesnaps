@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { accountStorageService } from '../../services/AccountStorageService';
 import { useColorScheme, StyleSheet } from 'react-native';
 import {
@@ -14,6 +14,8 @@ import { avatarService } from '../../services/AvatarService';
 import { hasUserVoted } from '../../utils/votes';
 import { useHiveData } from '../../hooks/useHiveData';
 import { useUpvote } from '../../hooks/useUpvote';
+import { useMutedAccounts } from '../../hooks/useMutedAccounts';
+import { useCurrentUser } from '../../store/context';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import Snap from '../components/Snap';
@@ -77,6 +79,11 @@ const DiscoveryScreen = () => {
 
   const [snaps, setSnaps] = useState<Snap[]>([]);
   const [loading, setLoading] = useState(true);
+  const { mutedList } = useMutedAccounts(useCurrentUser());
+  const visibleSnaps = useMemo(
+    () => snaps.filter(s => !mutedList?.includes(s.author)),
+    [snaps, mutedList]
+  );
   const [avatarCache, setAvatarCache] = useState<{ [username: string]: { url: string; ts: number } }>({});
 
   // Removed useEdit hook - now using ComposeScreen for edit
@@ -286,7 +293,7 @@ const DiscoveryScreen = () => {
           color={colors.button}
           style={{ marginTop: 40 }}
         />
-      ) : snaps.length === 0 ? (
+      ) : visibleSnaps.length === 0 ? (
         <Text
           style={{ color: colors.text, marginTop: 24, textAlign: 'center' }}
         >
@@ -294,7 +301,7 @@ const DiscoveryScreen = () => {
         </Text>
       ) : (
         <FlatList
-          data={snaps}
+          data={visibleSnaps}
           keyExtractor={item => item.author + '-' + item.permlink}
           renderItem={({ item }) => {
             // Create snap object from discovery item

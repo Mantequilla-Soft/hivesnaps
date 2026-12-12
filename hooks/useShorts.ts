@@ -105,7 +105,7 @@ export function useShorts(currentUsername: string | null): UseShortsResult {
   );
 
   const fetchShorts = useCallback(async (): Promise<void> => {
-    mutedRef.current = currentUsername ? await fetchMutedList(currentUsername) : new Set();
+    mutedRef.current = await fetchMutedList(currentUsername ?? '');
     seedRef.current = String(Date.now());
     seenKeysRef.current = new Set();
     pageRef.current = 1;

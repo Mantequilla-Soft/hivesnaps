@@ -104,15 +104,19 @@ describe('useShorts', () => {
     expect(container.result.shorts.map(s => s.id)).toEqual(['a/1', 'b/2']);
   });
 
-  it('does not call fetchMutedList for a logged-out viewer, but still loads community content', async () => {
-    mockFetchShortsPage.mockResolvedValueOnce({ items: [shortItem()], hasMore: false });
+  it('hides shared and community mutes for a logged-out viewer too', async () => {
+    mockFetchMutedList.mockResolvedValueOnce(new Set(['spammer']));
+    mockFetchShortsPage.mockResolvedValueOnce({
+      items: [shortItem(), shortItem({ id: 'spammer/1', author: 'spammer' })],
+      hasMore: false,
+    });
 
     const container = renderUseShorts(null);
     await act(async () => {
       await container.result.fetchShorts();
     });
 
-    expect(mockFetchMutedList).not.toHaveBeenCalled();
+    expect(mockFetchMutedList).toHaveBeenCalledWith('');
     expect(container.result.shorts).toHaveLength(1);
   });
 
