@@ -387,7 +387,8 @@ const ThreeSpeakEmbed: React.FC<ThreeSpeakEmbedProps> = ({
             style={styles.videoPlayer}
             controls
             resizeMode='contain'
-            paused={true}
+            // Not autoplay: the player only mounts after a tap on the play button.
+            paused={false}
             onLoad={handleVideoLoad}
             onBuffer={handleVideoBuffer}
             onError={handleVideoError}
