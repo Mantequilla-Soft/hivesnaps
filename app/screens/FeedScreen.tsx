@@ -153,9 +153,8 @@ const FeedScreenRefactored = () => {
     loadMoreSnaps,
     updateSnap,
     fetchAndCacheFollowingList,
-    fetchAndCacheMutedList,
     ensureFollowingListCached,
-    ensureMutedListCached,
+    reloadMutedList,
     onScrollPositionChange,
     setFilter,
     getMemoryStats,
@@ -204,8 +203,8 @@ const FeedScreenRefactored = () => {
     fetchTrending,
   } = useTrendingFeed(username);
 
-  // Cache management for follow/mute lists
-  const { invalidateFollowingCache, invalidateMutedCache } = useFollowCacheManagement();
+  // Cache management for the follow list
+  const { invalidateFollowingCache } = useFollowCacheManagement();
 
   // Debug: Track function references and username on every render
   if (__DEV__) {
@@ -214,13 +213,9 @@ const FeedScreenRefactored = () => {
       followingListLength: followingList?.length || 0,
       mutedListLength: mutedList?.length || 0,
       fetchAndCacheFollowingList,
-      fetchAndCacheMutedList,
       ensureFollowingListCached,
-      ensureMutedListCached,
       fetchAndCacheFollowingList_id: fetchAndCacheFollowingList && fetchAndCacheFollowingList.toString().slice(0, 60),
-      fetchAndCacheMutedList_id: fetchAndCacheMutedList && fetchAndCacheMutedList.toString().slice(0, 60),
       ensureFollowingListCached_id: ensureFollowingListCached && ensureFollowingListCached.toString().slice(0, 60),
-      ensureMutedListCached_id: ensureMutedListCached && ensureMutedListCached.toString().slice(0, 60),
     });
   }
 
@@ -474,7 +469,7 @@ const FeedScreenRefactored = () => {
   }, [currentFilter]);
 
   // Fetch following list when username becomes available
-  const prevDepsRef = useRef({ username, fetchAndCacheFollowingList, ensureFollowingListCached, fetchAndCacheMutedList, ensureMutedListCached });
+  const prevDepsRef = useRef({ username, fetchAndCacheFollowingList, ensureFollowingListCached });
   useEffect(() => {
     if (__DEV__) {
       const prev = prevDepsRef.current;
@@ -487,13 +482,7 @@ const FeedScreenRefactored = () => {
       if (prev.ensureFollowingListCached !== ensureFollowingListCached) {
         console.log('[FeedScreen][DEBUG] ensureFollowingListCached function reference changed');
       }
-      if (prev.fetchAndCacheMutedList !== fetchAndCacheMutedList) {
-        console.log('[FeedScreen][DEBUG] fetchAndCacheMutedList function reference changed');
-      }
-      if (prev.ensureMutedListCached !== ensureMutedListCached) {
-        console.log('[FeedScreen][DEBUG] ensureMutedListCached function reference changed');
-      }
-      prevDepsRef.current = { username, fetchAndCacheFollowingList, ensureFollowingListCached, fetchAndCacheMutedList, ensureMutedListCached };
+      prevDepsRef.current = { username, fetchAndCacheFollowingList, ensureFollowingListCached };
     }
     if (username) {
       console.log(`👤 [FeedScreen] Username became available: ${username}`);
@@ -502,16 +491,10 @@ const FeedScreenRefactored = () => {
       ensureFollowingListCached(username).then(() => {
         console.log(`👤 [FeedScreen] Following list ensured for ${username}`);
       });
-      // --- Muted list loading and logging ---
-      console.log(`🔇 [FeedScreen] Fetching muted list for offline filtering...`);
-      fetchAndCacheMutedList(username);
-      ensureMutedListCached(username).then(() => {
-        console.log(`� [FeedScreen] Muted list ensured for ${username}`);
-      });
     } else {
       console.log(`👤 [FeedScreen] No username yet - waiting for authentication...`);
     }
-  }, [username, fetchAndCacheFollowingList, ensureFollowingListCached, fetchAndCacheMutedList, ensureMutedListCached]);
+  }, [username, fetchAndCacheFollowingList, ensureFollowingListCached]);
 
   // Handle when user reaches near the end of the list
   const handleEndReached = () => {
@@ -672,16 +655,15 @@ const FeedScreenRefactored = () => {
     const ops: Promise<any>[] = [];
     try {
       if (username) {
-        // Invalidate follow/mute caches first to ensure fresh data
+        // Invalidate the follow cache first to ensure fresh data
 
         invalidateFollowingCache(username);
-        invalidateMutedCache(username);
 
         // Ensure fresh muted and following lists are cached BEFORE refreshing feed
 
         try {
           await ensureFollowingListCached(username);
-          await ensureMutedListCached(username);
+          await reloadMutedList();
           console.log('✅ [FeedScreen] Follow/mute lists refreshed and cached');
         } catch (e) {
           console.warn('[FeedScreen] Error refreshing follow/mute lists (non-blocking):', e);

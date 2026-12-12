@@ -58,12 +58,13 @@ it('shows nothing until the mute list is in', async () => {
   expect(hook.result.allHidden).toBe(true);
 });
 
-it('applies content filters, and skips the mute fetch when signed out', async () => {
-  mockCall.mockResolvedValueOnce([post('alice', 'a'), post('bob', 'b')]);
+it('applies content filters, and the signed-out mute list when signed out', async () => {
+  mockCall.mockResolvedValueOnce([post('alice', 'a'), post('bob', 'b'), post('spammer', 's')]);
+  (fetchMutedList as jest.Mock).mockResolvedValueOnce(new Set(['spammer']));
   mockIsFilteredOut.mockImplementation((p: any) => p.author === 'bob');
   const hook = render(null);
   await flush();
-  expect(fetchMutedList).not.toHaveBeenCalled();
+  expect(fetchMutedList).toHaveBeenCalledWith('');
   expect(hook.result.posts.map(p => p.author)).toEqual(['alice']);
   expect(hook.result.allHidden).toBe(false);
 });

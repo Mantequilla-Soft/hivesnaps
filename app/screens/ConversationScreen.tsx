@@ -68,7 +68,7 @@ import { useHiveData } from '../../hooks/useHiveData';
 // useReply and useEdit removed - now using ComposeScreen for reply/edit
 // useGifPicker and GifPickerModal removed - now handled in ComposeScreen
 
-import { useMutedList } from '../../store/context';
+import { useMutedAccounts } from '../../hooks/useMutedAccounts';
 import { useContentFilter } from '@snapie/content-filter/react';
 import { contentFilterStore } from '../../services/contentFilter';
 
@@ -89,7 +89,7 @@ const ConversationScreenRefactored = () => {
   // Custom hooks for business logic
   const currentUsername = useCurrentUser();
   // Get muted list for current user
-  const { mutedList } = useMutedList(currentUsername || '');
+  const { mutedList } = useMutedAccounts(currentUsername);
 
   const {
     snap,

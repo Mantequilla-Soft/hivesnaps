@@ -212,7 +212,7 @@ export const CACHE_DURATIONS = {
   // outer cache just needs to not invalidate more often than that.
   MUTED_LIST: 24 * 60 * 60 * 1000, // 24 hours
   // Used instead of MUTED_LIST when fetchMutedList's own fetch failed (see
-  // services/HiveMuteService.ts's didLastMutedListFetchFail) — a failure
+  // hooks/useMutedAccounts.ts) — a failure
   // shouldn't be cached as if it were a confirmed empty list for a full day.
   MUTED_LIST_RETRY: 60 * 1000, // 1 minute
 } as const;

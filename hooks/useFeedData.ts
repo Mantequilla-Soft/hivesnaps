@@ -1,11 +1,10 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { getClient } from '../services/HiveClient';
-import { useFollowingList, useMutedList, useCurrentUser } from '../store/context';
+import { useFollowingList, useCurrentUser } from '../store/context';
 import { avatarService } from '../services/AvatarService';
 import { ModerationService } from '../services/ModerationService';
 import { matchesFeedFilter, isModerationBlocked, type FeedFilter } from '../utils/feedFilter';
-import { fetchMutedList, didLastMutedListFetchFail } from '../services/HiveMuteService';
-import { CACHE_DURATIONS } from '../store/types';
+import { useMutedAccounts } from './useMutedAccounts';
 import { usePatronList } from './usePatronList';
 import type { ActiveVote } from '../services/ModerationService';
 import { getPostPayout } from '../utils/payout';
@@ -287,9 +286,8 @@ interface UseFeedDataReturn extends FeedState {
     updates: Updates<Snap>
   ) => void;
   fetchAndCacheFollowingList: (username: string) => Promise<string[]>;
-  fetchAndCacheMutedList: (username: string) => Promise<string[]>;
   ensureFollowingListCached: (username: string) => Promise<void>;
-  ensureMutedListCached: (username: string) => Promise<void>;
+  reloadMutedList: () => Promise<void>;
   onScrollPositionChange: (index: number) => void;
   setFilter: (filter: FeedFilter) => void; // Add filter setter
   getMemoryStats: () => {
@@ -328,14 +326,7 @@ export function useFeedData(): UseFeedDataReturn {
     setError: setFollowingError,
   } = useFollowingList(username || '');
 
-  // Use shared state for muted list
-  const {
-    mutedList,
-    needsRefresh: needsMutedRefresh,
-    setMutedList,
-    setLoading: setMutedLoading,
-    setError: setMutedError,
-  } = useMutedList(username || '');
+  const { mutedList, reloadMutedList } = useMutedAccounts(username);
 
   // Patrons list — global (not per-viewer), so it's a plain hook rather
   // than shared-store state; see usePatronList.ts.
@@ -343,17 +334,13 @@ export function useFeedData(): UseFeedDataReturn {
 
   const followingListRef = useRef(followingList);
   const needsFollowingRefreshRef = useRef(needsFollowingRefresh);
-  const mutedListRef = useRef(mutedList);
-  const needsMutedRefreshRef = useRef(needsMutedRefresh);
   const patronSetRef = useRef(patronSet);
 
   useEffect(() => {
     followingListRef.current = followingList;
     needsFollowingRefreshRef.current = needsFollowingRefresh;
-    mutedListRef.current = mutedList;
-    needsMutedRefreshRef.current = needsMutedRefresh;
     patronSetRef.current = patronSet;
-  }, [followingList, needsFollowingRefresh, mutedList, needsMutedRefresh, patronSet]);
+  }, [followingList, needsFollowingRefresh, patronSet]);
 
   // Debug: Track username changes
   const prevUsernameRef = useRef<string | null | undefined>(undefined);
@@ -864,58 +851,6 @@ export function useFeedData(): UseFeedDataReturn {
     [setFollowingList, setFollowingLoading, setFollowingError]
   );
 
-  // Fetch and cache muted list (stable reference)
-  const fetchAndCacheMutedList = useCallback(
-    async (username: string): Promise<string[]> => {
-      console.log(
-        '🔇 [useFeedData] fetchAndCacheMutedList called for',
-        username
-      );
-      const cachedList = mutedListRef.current;
-      const needsRefresh = needsMutedRefreshRef.current;
-      if (cachedList && !needsRefresh) {
-        console.log(
-          '🔇 [fetchAndCacheMutedList] Using cached muted list:',
-          cachedList.length,
-          'users'
-        );
-        return cachedList;
-      }
-      try {
-        setMutedLoading(true);
-        console.log('🔇 [fetchAndCacheMutedList] Fetching from Hive bridge API...');
-        const mutedSet = await fetchMutedList(username);
-        const mutedArray = Array.from(mutedSet);
-        console.log(
-          '🔇 [fetchAndCacheMutedList] Fetched',
-          mutedArray.length,
-          'muted users from blockchain'
-        );
-        // A failed fetch (even one that fell back to stale/empty data)
-        // shouldn't be cached here as if it were confirmed for a full day —
-        // use a short retry lifetime instead so connectivity recovering
-        // gets picked up soon.
-        setMutedList(
-          mutedArray,
-          didLastMutedListFetchFail(username) ? CACHE_DURATIONS.MUTED_LIST_RETRY : undefined
-        );
-        setMutedError(null);
-        return mutedArray;
-      } catch (error) {
-        console.error('❌ [fetchAndCacheMutedList] Error:', error);
-        const errorMessage =
-          error instanceof Error
-            ? error.message
-            : 'Failed to fetch muted list';
-        setMutedError(errorMessage);
-        return [];
-      } finally {
-        setMutedLoading(false);
-      }
-    },
-    [setMutedList, setMutedLoading, setMutedError]
-  );
-
   // Ensure following list is cached (stable reference)
   const ensureFollowingListCached = useCallback(
     async (username: string) => {
@@ -938,33 +873,9 @@ export function useFeedData(): UseFeedDataReturn {
     [fetchAndCacheFollowingList]
   );
 
-  // Ensure muted list is cached (stable reference)
-  const ensureMutedListCached = useCallback(
-    async (username: string) => {
-      console.log(
-        '🔇 [useFeedData] ensureMutedListCached called for',
-        username
-      );
-      const cachedList = mutedListRef.current;
-      const needsRefresh = needsMutedRefreshRef.current;
-      if (!cachedList || needsRefresh) {
-        await fetchAndCacheMutedList(username);
-      } else {
-        console.log(
-          '🔇 [ensureMutedListCached] Using cached data:',
-          cachedList.length,
-          'users'
-        );
-      }
-    },
-    [fetchAndCacheMutedList]
-  );
-
   // Debug: Track function reference changes (after functions are defined)
   const prevFetchAndCacheRef = useRef<any>(fetchAndCacheFollowingList);
   const prevEnsureFollowingRef = useRef<any>(ensureFollowingListCached);
-  const prevFetchAndCacheMutedRef = useRef<any>(fetchAndCacheMutedList);
-  const prevEnsureMutedRef = useRef<any>(ensureMutedListCached);
 
   useEffect(() => {
     if (prevFetchAndCacheRef.current !== fetchAndCacheFollowingList) {
@@ -975,15 +886,7 @@ export function useFeedData(): UseFeedDataReturn {
       console.log('[useFeedData] ensureFollowingListCached reference changed');
       prevEnsureFollowingRef.current = ensureFollowingListCached;
     }
-    if (prevFetchAndCacheMutedRef.current !== fetchAndCacheMutedList) {
-      console.log('[useFeedData] fetchAndCacheMutedList reference changed');
-      prevFetchAndCacheMutedRef.current = fetchAndCacheMutedList;
-    }
-    if (prevEnsureMutedRef.current !== ensureMutedListCached) {
-      console.log('[useFeedData] ensureMutedListCached reference changed');
-      prevEnsureMutedRef.current = ensureMutedListCached;
-    }
-  }, [fetchAndCacheFollowingList, ensureFollowingListCached, fetchAndCacheMutedList, ensureMutedListCached]);
+  }, [fetchAndCacheFollowingList, ensureFollowingListCached]);
 
   const onScrollPositionChange = useCallback((index: number) => {
     console.log(
@@ -1155,9 +1058,8 @@ export function useFeedData(): UseFeedDataReturn {
     clearContainerMap,
     updateSnap,
     fetchAndCacheFollowingList,
-    fetchAndCacheMutedList,
     ensureFollowingListCached,
-    ensureMutedListCached,
+    reloadMutedList,
     onScrollPositionChange,
     getMemoryStats,
     setFilter,

@@ -16,9 +16,8 @@ import {
   type ParsedNotification,
 } from '../utils/notifications';
 
-import { useMutedList, useNotifications as useNotificationStore } from '../store/context';
-import { fetchMutedList, didLastMutedListFetchFail } from '../services/HiveMuteService';
-import { CACHE_DURATIONS } from '../store/types';
+import { useNotifications as useNotificationStore } from '../store/context';
+import { useMutedAccounts } from './useMutedAccounts';
 import { getClient } from '../services/HiveClient';
 import { accountStorageService } from '../services/AccountStorageService';
 
@@ -67,51 +66,7 @@ export const useNotifications = (
   // Get store's setNotificationUnreadCount to update bell badge
   const { setNotificationUnreadCount } = useNotificationStore();
 
-  // Use shared state for muted list (same pattern as FeedScreen)
-  const {
-    mutedList,
-    needsRefresh: needsMutedRefresh,
-    setMutedList,
-    setLoading: setMutedLoading,
-    setError: setMutedError,
-  } = useMutedList(username || '');
-
-  // Ensure muted list is loaded. Checks only cache presence/staleness, never
-  // list length — a genuinely (or persistently, e.g. no auth session yet)
-  // empty list is still a validly cached result. fetchMutedList never
-  // throws (it catches internally and resolves to an empty Set), so on any
-  // failure this still calls setMutedList([]), which creates a NEW array
-  // reference every time; if length===0 were part of the guard, that new
-  // reference would make this callback's identity change on every call,
-  // re-firing the effect below forever — a real infinite loop this hook
-  // used to have, surfaced by an auth-required backend call always
-  // resolving empty before a session exists.
-  const ensureMutedListLoaded = useCallback(async () => {
-    if (!username) return;
-
-    if (!mutedList || needsMutedRefresh) {
-      try {
-        setMutedLoading(true);
-        const mutedSet = await fetchMutedList(username);
-        // A failed fetch shouldn't be cached here as if it were confirmed
-        // for a full day — use a short retry lifetime instead.
-        setMutedList(
-          Array.from(mutedSet),
-          didLastMutedListFetchFail(username) ? CACHE_DURATIONS.MUTED_LIST_RETRY : undefined
-        );
-        setMutedError(null);
-      } catch (error) {
-        console.error('[useNotifications] Error loading muted list:', error);
-        setMutedError(error instanceof Error ? error.message : 'Failed to load muted list');
-      } finally {
-        setMutedLoading(false);
-      }
-    }
-  }, [username, mutedList, needsMutedRefresh, setMutedList, setMutedLoading, setMutedError]);
-
-  useEffect(() => {
-    ensureMutedListLoaded();
-  }, [ensureMutedListLoaded]);
+  const { mutedList } = useMutedAccounts(username);
 
   const appState = useRef(AppState.currentState);
   const lastFetchTime = useRef<number>(0);

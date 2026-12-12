@@ -64,6 +64,19 @@ describe('useShorts', () => {
     mockGetAvatarUrl.mockResolvedValue({ url: 'https://avatar.example/x.jpg' });
   });
 
+  it('is loading while it waits for the mute list', async () => {
+    let resolve: (v: Set<string>) => void = () => {};
+    mockFetchMutedList.mockImplementationOnce(() => new Promise(r => { resolve = r; }));
+    mockFetchShortsPage.mockResolvedValueOnce({ items: [shortItem()], hasMore: false });
+    const container = renderUseShorts(null);
+    let pending: Promise<void> = Promise.resolve();
+    act(() => { pending = container.result.fetchShorts(); });
+    expect(container.result.loading).toBe(true);
+    await act(async () => { resolve(new Set()); await pending; });
+    expect(container.result.loading).toBe(false);
+    expect(container.result.shorts).toHaveLength(1);
+  });
+
   it('loads the first page, applies the muted-account filter, and enriches with avatars', async () => {
     mockFetchMutedList.mockResolvedValueOnce(new Set(['muted-author']));
     mockFetchShortsPage.mockResolvedValueOnce({
@@ -104,15 +117,19 @@ describe('useShorts', () => {
     expect(container.result.shorts.map(s => s.id)).toEqual(['a/1', 'b/2']);
   });
 
-  it('does not call fetchMutedList for a logged-out viewer, but still loads community content', async () => {
-    mockFetchShortsPage.mockResolvedValueOnce({ items: [shortItem()], hasMore: false });
+  it('hides shared and community mutes for a logged-out viewer too', async () => {
+    mockFetchMutedList.mockResolvedValueOnce(new Set(['spammer']));
+    mockFetchShortsPage.mockResolvedValueOnce({
+      items: [shortItem(), shortItem({ id: 'spammer/1', author: 'spammer' })],
+      hasMore: false,
+    });
 
     const container = renderUseShorts(null);
     await act(async () => {
       await container.result.fetchShorts();
     });
 
-    expect(mockFetchMutedList).not.toHaveBeenCalled();
+    expect(mockFetchMutedList).toHaveBeenCalledWith('');
     expect(container.result.shorts).toHaveLength(1);
   });
 

@@ -71,17 +71,14 @@ export function useCommunityFeed(tag: string, sort: BlogFeedSort, username: stri
       setMuted(null);
       setMuteError(null);
     }
-    if (!username) {
-      mutedRef.current = new Set();
-      setMuted(mutedRef.current);
-      return;
-    }
-    const list = await fetchMutedList(username);
+    // '' is the signed-out viewer: community mutes and shared blacklists only.
+    const account = username ?? '';
+    const list = await fetchMutedList(account);
     if (!mountedRef.current || request !== muteRequestRef.current) return;
-    const failed = didLastMutedListFetchFail(username);
+    const failed = didLastMutedListFetchFail(account);
     // Recheck when the cache goes stale (or soon, after a failure), so a
     // screen left open doesn't keep a day-old list.
-    const expiresAt = mutedListExpiresAt(username);
+    const expiresAt = mutedListExpiresAt(account);
     const delay = failed || expiresAt === null ? MUTE_RETRY_MS : Math.max(expiresAt - Date.now(), 0) + 1000;
     recheckRef.current = setTimeout(() => void loadMuted(), delay);
     if (!failed) {

@@ -31,7 +31,7 @@ import { HivePostScreenStyles } from '../../styles/HivePostScreenStyles';
 // useReply and useGifPicker removed - now using ComposeScreen for reply
 import UpvoteModal from '../../components/UpvoteModal';
 import VotersModal from '../components/VotersModal';
-import { useMutedList } from '../../store/context';
+import { useMutedAccounts } from '../../hooks/useMutedAccounts';
 import Snap from '../components/Snap';
 import { useContentFilter } from '@snapie/content-filter/react';
 import { contentFilterStore } from '../../services/contentFilter';
@@ -74,7 +74,7 @@ const HivePostScreen = () => {
   } = useHivePostData(author, permlink, currentUsername);
 
   // Get muted list for filtering comments (community-muted + personally-muted accounts)
-  const { mutedList } = useMutedList(currentUsername || '');
+  const { mutedList } = useMutedAccounts(currentUsername);
 
   // Create wrapper functions for useUpvote that match expected signatures
   const handleUpdatePost = useCallback((author: string, permlink: string, updates: any) => {
