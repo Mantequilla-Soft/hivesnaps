@@ -21,6 +21,15 @@ export interface VideoInfo {
 }
 
 /**
+ * Video share links from the 3speak.tv site itself (not the play.3speak.tv
+ * player), with or without `www.`: `watch?v=owner/permlink` (also the old
+ * `watch?=`) and, for shorts, `shorts?v=owner/permlink`. A shorts link inside
+ * a markdown label or an HTML attribute is the author's choice: it stays a link.
+ */
+const SPEAK_SITE_VIDEO_URL =
+  /(?:https?:\/\/(?:www\.)?3speak\.tv\/watch\?v?=|(?<!\]\(|["'])https?:\/\/(?:www\.)?3speak\.tv\/shorts\?v=)([^/\s&]+)\/([a-zA-Z0-9_-]+)/;
+
+/**
  * Extract video information from text content
  * @param text - The text content to search for video URLs
  * @returns VideoInfo object if video found, null otherwise
@@ -95,12 +104,9 @@ export function extractVideoInfo(text: string): VideoInfo | null {
     };
   }
 
-  // 3Speak direct URLs - legacy 3speak.tv/watch
-  // Converts legacy watch URLs to the new play.3speak.tv domain, preserving the watch path format.
-
-  const threeSpeakMatch = text.match(
-    /https:\/\/3speak\.tv\/watch\?v?=([^\/\s]+)\/([a-zA-Z0-9_-]+)/
-  );
+  // 3Speak share links - 3speak.tv/watch and 3speak.tv/shorts
+  // Both play through play.3speak.tv's watch path, which also answers for shorts.
+  const threeSpeakMatch = text.match(SPEAK_SITE_VIDEO_URL);
   if (threeSpeakMatch) {
     return {
       type: '3speak',
@@ -201,8 +207,8 @@ export function removeVideoUrls(text: string): string {
       )
       // Remove play.3speak.tv direct URLs (both /embed and /watch paths)
       .replace(/https:\/\/play\.3speak\.tv\/(?:embed|watch)\?v=[^\/\s&]+\/[a-zA-Z0-9_-]+/gi, '')
-      // Remove legacy 3speak direct URLs (supports both ?v= and ?=)
-      .replace(/https:\/\/3speak\.tv\/watch\?v?=[^\/\s]+\/[a-zA-Z0-9_-]+/gi, '')
+      // Remove 3speak.tv watch and shorts share links
+      .replace(new RegExp(SPEAK_SITE_VIDEO_URL.source, 'gi'), '')
       // Remove IPFS iframe tags
       .replace(/<iframe[^>]+src=["'][^"']*ipfs[^"']*["'][^>]*><\/iframe>/gi, '')
       // Remove direct IPFS links
