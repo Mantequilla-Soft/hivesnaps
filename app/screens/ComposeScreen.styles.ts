@@ -91,7 +91,8 @@ export const styles = StyleSheet.create({
   },
   charCountRow: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 16,
   },
   charCount: {
