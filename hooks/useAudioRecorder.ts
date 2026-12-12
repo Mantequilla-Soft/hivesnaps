@@ -122,21 +122,24 @@ export function useAudioRecorder(): UseAudioRecorderReturn {
     };
 
     const stopRecording = async () => {
-        if (!recordingRef.current || !isRecording) return;
+        // Claim the recording through the ref, not `isRecording`: the timer below
+        // holds the version of this function from before recording started.
+        const recording = recordingRef.current;
+        if (!recording) return;
+        recordingRef.current = null;
+        if (timerRef.current) {
+            clearInterval(timerRef.current);
+            timerRef.current = null;
+        }
 
         try {
             const finalDuration = durationRef.current;
             if (__DEV__) console.log('[useAudioRecorder] Stopping recording, duration:', finalDuration);
-            await recordingRef.current.stopAndUnloadAsync();
-            const uri = recordingRef.current.getURI();
+            await recording.stopAndUnloadAsync();
+            const uri = recording.getURI();
 
             if (!uri) {
                 throw new Error('Failed to get recording URI');
-            }
-
-            if (timerRef.current) {
-                clearInterval(timerRef.current);
-                timerRef.current = null;
             }
 
             // Read audio file as blob
@@ -144,12 +147,12 @@ export function useAudioRecorder(): UseAudioRecorderReturn {
             setAudioBlob(blob);
             if (__DEV__) console.log('[useAudioRecorder] Blob created, size:', blob.size, 'duration:', finalDuration);
 
-            recordingRef.current = null;
-            setIsRecording(false);
             // Duration state is preserved - don't reset it
         } catch (error) {
             console.error('[useAudioRecorder] Error stopping recording:', error);
             Alert.alert('Error', 'Failed to stop recording');
+        } finally {
+            setIsRecording(false);
         }
     };
 

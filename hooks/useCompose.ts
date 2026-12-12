@@ -514,7 +514,8 @@ export function useCompose({
         dispatch({ type: 'SET_AUDIO_RECORDER_VISIBLE', payload: false });
     }, []);
 
-    const handleAudioRecorded = useCallback(async (audioBlob: Blob, durationSeconds: number) => {
+    /** Uploads a recording. Resolves to false if it failed, so the recorder can keep it. */
+    const handleAudioRecorded = useCallback(async (audioBlob: Blob, durationSeconds: number): Promise<boolean> => {
         dispatch({ type: 'SET_AUDIO_UPLOADING', payload: true });
 
         try {
@@ -539,19 +540,14 @@ export function useCompose({
                 type: 'SET_AUDIO',
                 payload: { url: result.playUrl, duration: durationSeconds },
             });
-            dispatch({ type: 'SET_AUDIO_RECORDER_VISIBLE', payload: false });
-
-            Alert.alert(
-                'Audio Uploaded',
-                'Your audio has been uploaded successfully!',
-                [{ text: 'OK' }]
-            );
+            return true;
         } catch (error: any) {
             console.error('Error uploading audio:', error);
             Alert.alert(
                 'Upload Error',
                 error.message || 'Failed to upload audio. Please try again.'
             );
+            return false;
         } finally {
             dispatch({ type: 'SET_AUDIO_UPLOADING', payload: false });
         }

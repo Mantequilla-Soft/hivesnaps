@@ -11,6 +11,7 @@ import {
     VideoThumbnail,
     VideoUploadProgress,
 } from '../services/threeSpeakUploadService';
+import { checkUploadLimit } from '../services/uploadLimits';
 import { uploadImage, getHiveCredentials } from '../utils/imageUploadService';
 
 // Video picker configuration
@@ -153,6 +154,17 @@ export function useVideoUpload(currentUsername: string | null, isShort: boolean 
             thumbnailUploadPromiseRef.current = null;
         };
     }, []);
+
+    /** Why the user can't upload a video right now, or null when they can. */
+    const checkLimit = useCallback(
+        () => checkUploadLimit(currentUsername, isShort ? 'short' : 'video'),
+        [currentUsername, isShort]
+    );
+
+    // Read the quota ahead of time, so the video button answers right away
+    useEffect(() => {
+        void checkLimit();
+    }, [checkLimit]);
 
     /**
      * Clear all video state atomically
@@ -473,6 +485,7 @@ export function useVideoUpload(currentUsername: string | null, isShort: boolean 
         hasVideo: !!(state.asset || state.assetId),
         videoEmbedUrl: state.assetId || null,
         // Actions
+        checkLimit,
         addVideo,
         cancel,
         retry,

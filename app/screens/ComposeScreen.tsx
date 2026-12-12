@@ -160,7 +160,12 @@ export default function ComposeScreen() {
   };
 
   // Show source picker then delegate to the hook (no UI logic lives in the hook)
-  const handleAddVideo = () => {
+  const handleAddVideo = async () => {
+    const limitMessage = await compose.video.checkLimit();
+    if (limitMessage) {
+      Alert.alert('Upload limit reached', limitMessage);
+      return;
+    }
     if (Platform.OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions(
         { options: ['Cancel', 'Record Video', 'Choose from Library'], cancelButtonIndex: VIDEO_SOURCE_CANCEL },
@@ -1055,6 +1060,7 @@ export default function ComposeScreen() {
       {/* Audio Recorder Modal */}
       <AudioRecorderModal
         isVisible={compose.state.audioRecorderVisible}
+        username={compose.state.currentUsername}
         onClose={compose.closeAudioRecorder}
         onAudioRecorded={compose.handleAudioRecorded}
       />
