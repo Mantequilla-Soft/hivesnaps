@@ -1,4 +1,5 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useReducer } from 'react';
+import { AppState } from 'react-native';
 import { useMutedList } from '../store/context';
 import { fetchMutedList, didLastMutedListFetchFail, mutedListExpiresAt } from '../services/HiveMuteService';
 import { CACHE_DURATIONS } from '../store/types';
@@ -18,20 +19,36 @@ export interface UseMutedAccountsResult {
  */
 export function useMutedAccounts(username: string | null | undefined): UseMutedAccountsResult {
   const name = username ?? '';
-  const { mutedList, needsRefresh, setMutedList } = useMutedList(name);
+  const { mutedList, expiresAt, needsRefresh, setMutedList } = useMutedList(name);
+  const [, recheck] = useReducer((n: number) => n + 1, 0);
 
   const reloadMutedList = useCallback(async () => {
     const accounts = await fetchMutedList(name);
     // Keep it as long as the service does. After a failed fetch there's no
     // valid expiry: retry soon instead of trusting the result for a day.
-    const expiresAt = didLastMutedListFetchFail(name) ? null : mutedListExpiresAt(name);
-    const ttl = Math.max(expiresAt === null ? 0 : expiresAt - Date.now(), CACHE_DURATIONS.MUTED_LIST_RETRY);
+    const cachedUntil = didLastMutedListFetchFail(name) ? null : mutedListExpiresAt(name);
+    const ttl = Math.max(cachedUntil === null ? 0 : cachedUntil - Date.now(), CACHE_DURATIONS.MUTED_LIST_RETRY);
     setMutedList(Array.from(accounts), ttl);
   }, [name, setMutedList]);
 
   useEffect(() => {
     if (needsRefresh) void reloadMutedList();
   }, [needsRefresh, reloadMutedList]);
+
+  // The list expiring doesn't render anything, so an idle screen would keep a
+  // stale or incomplete one: look again when it does. Timers can run late
+  // while the app is in the background, hence the check on return.
+  useEffect(() => {
+    if (expiresAt === null || expiresAt <= Date.now()) return;
+    const timer = setTimeout(recheck, expiresAt - Date.now() + 1);
+    const subscription = AppState.addEventListener('change', next => {
+      if (next === 'active' && Date.now() > expiresAt) recheck();
+    });
+    return () => {
+      clearTimeout(timer);
+      subscription.remove();
+    };
+  }, [expiresAt]);
 
   return { mutedList, reloadMutedList };
 }

@@ -263,6 +263,10 @@ export const userSelectors = {
     return followingList.includes(following);
   },
 
+  /** When the muted list goes stale (ms), or null if there is none. */
+  mutedListExpiresAt: (state: UserState, username: string): number | null =>
+    state.mutedLists[username]?.expiresAt ?? null,
+
   // Check if user has muted another user
   isMuted: (state: UserState, muter: string, muted: string): boolean | null => {
     const mutedList = userSelectors.getMutedList(state, muter);

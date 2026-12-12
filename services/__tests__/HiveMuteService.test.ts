@@ -114,6 +114,21 @@ describe('fetchMutedList', () => {
     nowSpy.mockRestore();
   });
 
+  it('keeps what a half-failed load found when the next load fails completely', async () => {
+    mockCall.mockImplementation(async (_api: string, method: string) => {
+      if (method === 'get_follow_list') throw new Error('down');
+      return [['erin', 'muted']];
+    });
+    expect((await fetchMutedList('first-timer')).has('erin')).toBe(true);
+
+    mockCall.mockRejectedValue(new Error('offline'));
+    expect((await fetchMutedList('first-timer')).has('erin')).toBe(true);
+
+    // A full load still replaces it, so an unmute takes effect.
+    mockCall.mockResolvedValue([]);
+    expect((await fetchMutedList('first-timer')).size).toBe(0);
+  });
+
   it('never throws, even when every bridge call rejects and nothing is cached', async () => {
     mockCall.mockRejectedValue(new Error('offline'));
     const result = await fetchMutedList('brand-new-user');

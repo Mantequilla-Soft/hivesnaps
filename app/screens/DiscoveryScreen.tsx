@@ -287,7 +287,8 @@ const DiscoveryScreen = () => {
           #{hashtag} Snaps
         </Text>
       </View>
-      {loading ? (
+      {/* Until the mute list is in, a muted author's snap could show up. */}
+      {loading || mutedList === null ? (
         <ActivityIndicator
           size='large'
           color={colors.button}

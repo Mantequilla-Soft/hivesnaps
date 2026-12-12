@@ -194,6 +194,9 @@ export async function fetchMutedList(username: string): Promise<Set<string>> {
 
       if (partial) {
         lastFetchFailed.set(key, true);
+        // Remember what did load, already expired: the next call still
+        // refetches, but if that fails too, these stay hidden.
+        if ((epoch.get(key) ?? 0) === startEpoch) cache.set(key, { accounts, expiresAt: 0 });
       } else if ((epoch.get(key) ?? 0) === startEpoch) {
         // Missing a shared blacklist isn't a failure (the list is good enough
         // to show posts against), but don't settle for it for a whole day.
@@ -231,7 +234,7 @@ export function didLastMutedListFetchFail(username: string): boolean {
 }
 
 /** When `username`'s cached muted list goes stale (and the next
- *  fetchMutedList refetches), or null if nothing is cached. */
+ *  fetchMutedList refetches), 0 if it already is, or null if nothing is cached. */
 export function mutedListExpiresAt(username: string): number | null {
   const cached = cache.get(username.toLowerCase());
   return cached ? cached.expiresAt : null;

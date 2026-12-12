@@ -105,6 +105,12 @@ export function useShorts(currentUsername: string | null): UseShortsResult {
   );
 
   const fetchShorts = useCallback(async (): Promise<void> => {
+    // Before the mute list, which can take a while: until then the screen
+    // would say there are no shorts.
+    if (isMountedRef.current) {
+      setLoading(true);
+      setError(null);
+    }
     mutedRef.current = await fetchMutedList(currentUsername ?? '');
     seedRef.current = String(Date.now());
     seenKeysRef.current = new Set();

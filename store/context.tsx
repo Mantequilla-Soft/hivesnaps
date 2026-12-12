@@ -58,6 +58,7 @@ interface AppContextType {
     getUserProfile: (username: string) => UserProfile | null;
     getFollowingList: (username: string) => string[] | null;
     getMutedList: (username: string) => string[] | null;
+    mutedListExpiresAt: (username: string) => number | null;
     isFollowing: (follower: string, following: string) => boolean | null;
     isMuted: (muter: string, muted: string) => boolean | null;
     isUserLoading: (type: keyof AppState['user']['loading'], username: string) => boolean;
@@ -263,6 +264,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     getUserProfile: (username: string) => userSelectors.getUserProfile(state.user, username),
     getFollowingList: (username: string) => userSelectors.getFollowingList(state.user, username),
     getMutedList: (username: string) => userSelectors.getMutedList(state.user, username),
+    mutedListExpiresAt: (username: string) => userSelectors.mutedListExpiresAt(state.user, username),
     isFollowing: (follower: string, following: string) => userSelectors.isFollowing(state.user, follower, following),
     isMuted: (muter: string, muted: string) => userSelectors.isMuted(state.user, muter, muted),
     isUserLoading: (type: keyof AppState['user']['loading'], username: string) =>
@@ -399,11 +401,13 @@ export function useMutedList(username: string) {
   const stableSetError = React.useCallback((error: string | null) => setUserError('muted', username, error), [setUserError, username]);
 
   const mutedList = selectors.getMutedList(username);
+  const expiresAt = selectors.mutedListExpiresAt(username);
   const needsRefresh = selectors.needsUserRefresh.muted(username);
   const isLoading = selectors.isUserLoading('muted', username);
 
   return {
     mutedList,
+    expiresAt,
     needsRefresh,
     isLoading,
     setMutedList: stableSetMutedList,

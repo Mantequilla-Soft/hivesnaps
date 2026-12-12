@@ -64,6 +64,19 @@ describe('useShorts', () => {
     mockGetAvatarUrl.mockResolvedValue({ url: 'https://avatar.example/x.jpg' });
   });
 
+  it('is loading while it waits for the mute list', async () => {
+    let resolve: (v: Set<string>) => void = () => {};
+    mockFetchMutedList.mockImplementationOnce(() => new Promise(r => { resolve = r; }));
+    mockFetchShortsPage.mockResolvedValueOnce({ items: [shortItem()], hasMore: false });
+    const container = renderUseShorts(null);
+    let pending: Promise<void> = Promise.resolve();
+    act(() => { pending = container.result.fetchShorts(); });
+    expect(container.result.loading).toBe(true);
+    await act(async () => { resolve(new Set()); await pending; });
+    expect(container.result.loading).toBe(false);
+    expect(container.result.shorts).toHaveLength(1);
+  });
+
   it('loads the first page, applies the muted-account filter, and enriches with avatars', async () => {
     mockFetchMutedList.mockResolvedValueOnce(new Set(['muted-author']));
     mockFetchShortsPage.mockResolvedValueOnce({

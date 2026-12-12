@@ -85,6 +85,35 @@ it('retries a failed load after a minute, without looping', async () => {
   expect(mockFetch).toHaveBeenCalledTimes(2);
 });
 
+describe('on a screen nobody touches', () => {
+  // Fake timers drive Date.now() here, instead of `now`.
+  beforeEach(() => {
+    jest.restoreAllMocks();
+    jest.useFakeTimers();
+    (mutedListExpiresAt as jest.Mock).mockImplementation(() => Date.now() + 5 * 60 * 1000);
+    mockFetch.mockResolvedValue(new Set(['bob']));
+  });
+  afterEach(() => jest.useRealTimers());
+  const wait = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms); });
+
+  it('reloads the list when it expires', async () => {
+    await mount();
+    mockFetch.mockResolvedValue(new Set(['bob', 'carol']));
+    await wait(4 * 60 * 1000);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    await wait(60 * 1000 + 10);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(list).toEqual(['bob', 'carol']);
+  });
+
+  it('stops once the screen is gone', async () => {
+    await mount();
+    await act(async () => renderer.unmount());
+    await wait(DAY);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+});
+
 it('loads the signed-out list when there is no user', async () => {
   await mount(null);
   expect(mockFetch).toHaveBeenCalledWith('');
